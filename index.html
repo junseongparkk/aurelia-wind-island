@@ -1,0 +1,734 @@
+<!DOCTYPE html>
+<html lang="ko" data-wide>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#8fd6ff">
+<title>아우렐리아: 바람의 섬</title>
+<style>
+  :root{
+    --navy: rgba(14, 28, 54, .58);
+    --line: rgba(255,255,255,.30);
+    --gold: #ffd86b;
+  }
+  *{ box-sizing:border-box; -webkit-tap-highlight-color: transparent; }
+  html, body{ margin:0; padding:0; height:100%; background:#9fd8ff; overflow:hidden; overscroll-behavior:none; }
+  body{
+    font-family:'Pretendard','Apple SD Gothic Neo','Noto Sans KR',system-ui,sans-serif;
+    color:#fff; user-select:none; -webkit-user-select:none; touch-action:none;
+    position:fixed; inset:0;
+  }
+  #game{ position:fixed; inset:0; width:100%; height:100%; display:block; touch-action:none; outline:none; }
+
+  /* ============ HUD ============ */
+  #hud{ position:fixed; inset:0; pointer-events:none; z-index:10; opacity:0; transition:opacity .4s ease; }
+  body.started #hud{ opacity:1; }
+
+  #hudLeft{
+    position:absolute; top:calc(10px + env(safe-area-inset-top)); left:calc(10px + env(safe-area-inset-left));
+    display:flex; flex-direction:column; gap:5px; align-items:flex-start;
+  }
+  #hearts{ display:flex; gap:2px; flex-wrap:wrap; max-width:240px; filter:drop-shadow(0 2px 0 rgba(10,20,40,.4)); transition:transform .1s; }
+  #hearts.lose{ animation:heartShake .34s; }
+  @keyframes heartShake{ 0%{transform:translateX(0)} 25%{transform:translateX(-4px) scale(1.06)} 50%{transform:translateX(4px)} 75%{transform:translateX(-2px)} 100%{transform:translateX(0)} }
+  .heart{ width:29px; height:29px; display:block; }
+  .heart svg{ width:100%; height:100%; display:block; overflow:visible; }
+  .heart .hb{ fill:rgba(12,22,44,.6); stroke:rgba(255,255,255,.42); stroke-width:1.4; }
+  .heart .hf{ fill:#ff5d7a; filter:drop-shadow(0 0 3px rgba(255,90,130,.55)); }
+  .barRow{ display:flex; align-items:center; gap:5px; }
+  .barRow .bi{ font-size:12px; width:15px; text-align:center; filter:drop-shadow(0 1px 1px rgba(0,0,0,.4)); }
+  .bar{
+    position:relative; width:142px; height:13px; border-radius:999px;
+    background:rgba(10,22,44,.58); border:1.5px solid rgba(255,255,255,.4);
+    overflow:hidden; box-shadow:0 2px 6px rgba(0,0,0,.2);
+  }
+  .bar .fill{ height:100%; width:100%; border-radius:999px; transition:width .1s linear; }
+  #staminaFill{ background:linear-gradient(90deg,#4fdc7d,#b8ff7a); }
+  #manaFill{ background:linear-gradient(90deg,#3fa9ff,#9de9ff); }
+  .bar.low{ border-color:#ff7d7d; box-shadow:0 0 10px rgba(255,90,90,.65); }
+  .bar.deny{ animation:barDeny .3s; }
+  @keyframes barDeny{ 0%,100%{transform:translateX(0)} 25%{transform:translateX(-4px)} 75%{transform:translateX(4px)} }
+  #parryBadge{
+    display:none; align-items:center; gap:5px; margin-top:2px;
+    font-family:'Jua','Pretendard',sans-serif; font-size:13px; line-height:1.1; letter-spacing:.4px;
+    padding:4px 10px 3px 8px; border-radius:999px;
+    background:linear-gradient(180deg, rgba(86,58,12,.72), rgba(40,26,6,.72)); border:1.5px solid rgba(255,221,120,.85);
+    color:#fff3c4; box-shadow:0 2px 10px rgba(0,0,0,.25), 0 0 12px rgba(255,200,70,.28);
+    text-shadow:0 1px 2px rgba(40,20,0,.7);
+  }
+  #parryBadge.show{ display:flex; }
+  #parryBadge.streak{ border-color:#ffe680; box-shadow:0 0 16px rgba(255,210,90,.6); color:#fff8d8; }
+  #parryBadge .pbIcon{ font-size:14px; }
+  #parryStreak{ color:#ffd86b; font-size:12px; margin-left:2px; }
+  #parryStreak:empty{ display:none; }
+  #parryBadge.pop{ animation:parryPop .38s cubic-bezier(.2,.8,.3,1.25); }
+  @keyframes parryPop{ 0%{ transform:scale(.7); filter:brightness(1.8); } 55%{ transform:scale(1.16); filter:brightness(1.4); } 100%{ transform:scale(1); filter:brightness(1); } }
+  #riposteHint{
+    display:none; align-items:center; gap:5px; margin-top:3px;
+    font-family:'Jua','Pretendard',sans-serif; font-size:14px; line-height:1.1; letter-spacing:.5px;
+    padding:5px 12px 4px 9px; border-radius:999px;
+    background:linear-gradient(180deg, rgba(120,32,10,.82), rgba(60,14,4,.82)); border:1.5px solid rgba(255,170,110,.95);
+    color:#fff0d4; box-shadow:0 2px 10px rgba(0,0,0,.3), 0 0 14px rgba(255,120,60,.45);
+    text-shadow:0 1px 2px rgba(40,10,0,.8); white-space:nowrap;
+  }
+  #riposteHint.show{ display:flex; animation:ripostePulse .42s ease-in-out infinite alternate; }
+  @keyframes ripostePulse{ 0%{ transform:scale(1); filter:brightness(1); } 100%{ transform:scale(1.07); filter:brightness(1.32); } }
+
+  /* v4: SP wallet badge */
+  #spBadge{
+    pointer-events:auto; display:flex; align-items:center; gap:5px; margin-top:2px; cursor:pointer;
+    font-family:'Jua','Pretendard',sans-serif; font-size:14px; line-height:1.1; letter-spacing:.4px;
+    padding:5px 11px 4px 9px; border-radius:999px;
+    background:linear-gradient(180deg, rgba(30,44,92,.78), rgba(12,20,48,.8)); border:1.5px solid rgba(150,220,255,.75);
+    color:#e6f6ff; box-shadow:0 2px 10px rgba(0,0,0,.25), 0 0 12px rgba(110,200,255,.25); white-space:nowrap;
+  }
+  #spBadge.hasSp{ border-color:#ffe27a; color:#fff6cc; box-shadow:0 0 16px rgba(255,214,90,.55); animation:spPulse 1.3s ease-in-out infinite alternate; }
+  @keyframes spPulse{ 0%{ transform:scale(1); } 100%{ transform:scale(1.05); } }
+  #spBadge .spIcon{ color:#ffe27a; font-size:15px; filter:drop-shadow(0 0 4px rgba(255,210,90,.8)); }
+  #spBadge .spHint{ font-size:11px; opacity:.8; margin-left:2px; }
+  body.isTouch #spBadge .spHint{ display:none; }
+  #hudTouchBtn.on{ border-color:#ffe27a; color:#fff6cc; box-shadow:0 0 12px rgba(255,214,90,.55); }
+  #spBadge.pop{ animation:parryPop .4s cubic-bezier(.2,.8,.3,1.25); }
+
+  #hudRight{
+    position:absolute; top:calc(10px + env(safe-area-inset-top)); right:calc(10px + env(safe-area-inset-right));
+    display:flex; flex-direction:column; align-items:flex-end; gap:6px;
+  }
+  #minimap{
+    width:138px; height:138px; border-radius:50%;
+    border:3px solid rgba(255,255,255,.82);
+    box-shadow:0 4px 14px rgba(10,30,60,.38);
+    background:rgba(120,200,245,.5); display:block; pointer-events:auto; cursor:pointer;
+  }
+  #zonePill{
+    font-family:'Jua','Pretendard',sans-serif; font-size:14px; line-height:1.1;
+    padding:4px 12px 3px; border-radius:999px; background:var(--navy); border:1px solid var(--line);
+    box-shadow:0 2px 8px rgba(0,0,0,.15); backdrop-filter:blur(6px); -webkit-backdrop-filter:blur(6px);
+    white-space:nowrap;
+  }
+  #hudBtns{ display:flex; gap:6px; }
+  .hudBtn{
+    pointer-events:auto; position:relative; width:40px; height:40px; border-radius:50%;
+    border:1.5px solid var(--line); background:var(--navy); color:#fff; font-size:18px;
+    display:grid; place-items:center; cursor:pointer; padding:0;
+    backdrop-filter:blur(6px); -webkit-backdrop-filter:blur(6px);
+  }
+  .hudBtn:active{ transform:scale(.92); }
+  .hudBtn.hudPreset{
+    width:auto; padding:0 11px 0 8px; border-radius:999px; display:flex; align-items:center; gap:4px;
+    font-family:'Pretendard',sans-serif; font-size:12px; font-weight:800; white-space:nowrap;
+  }
+  .hudBtn.hudPreset.activeStd{ border-color:rgba(255,226,122,.85); box-shadow:0 0 10px rgba(255,214,90,.32); }
+  #skillDot{
+    display:none; position:absolute; top:-3px; right:-3px; width:17px; height:17px; border-radius:50%;
+    background:linear-gradient(180deg,#ffe27a,#ff9a3c); color:#3a2200; font-style:normal; font-weight:800; font-size:12px;
+    line-height:17px; text-align:center; box-shadow:0 0 8px rgba(255,200,80,.9);
+  }
+  #skillDot.show{ display:block; animation:spPulse .7s ease-in-out infinite alternate; }
+
+  #bossBar{
+    position:absolute; top:calc(14px + env(safe-area-inset-top)); left:50%; transform:translate(-50%,-14px);
+    width:min(46vw, 430px); opacity:0; transition:opacity .45s, transform .45s; text-align:center;
+  }
+  #bossBar.show{ opacity:1; transform:translate(-50%,0); }
+  #bossName{
+    font-family:'Jua','Pretendard',sans-serif; font-size:15px; letter-spacing:.6px;
+    text-shadow:0 2px 4px rgba(0,0,0,.6); margin-bottom:4px; color:#ffe9ff;
+  }
+  #bossTrack{
+    height:15px; border-radius:999px; background:rgba(10,16,40,.7);
+    border:2px solid rgba(255,255,255,.6); overflow:hidden; box-shadow:0 3px 10px rgba(0,0,0,.3);
+  }
+  #bossFill{ height:100%; width:100%; background:linear-gradient(90deg,#9a5bff,#ff5fd6 55%,#ffcf5a); border-radius:999px; transition:width .15s; }
+  #bossBar.p2 #bossFill{ background:linear-gradient(90deg,#ff3b5c,#ff5fd6 60%,#ffd86b); }
+  #bossBar.p2 #bossTrack{ box-shadow:0 0 14px rgba(255,90,220,.7); }
+
+  #banner{
+    position:absolute; top:18%; left:50%; transform:translate(-50%, 10px); width:94%;
+    text-align:center; opacity:0; transition:opacity .45s ease, transform .45s ease; pointer-events:none;
+    padding:16px 10px 12px;
+    background:radial-gradient(ellipse at center, rgba(8,20,46,.48) 0%, rgba(8,20,46,.22) 46%, transparent 72%);
+  }
+  #banner.show{ opacity:1; transform:translate(-50%, 0); }
+  #bannerTitle{
+    font-family:'Jua','Pretendard',sans-serif; font-size:clamp(30px, 6.4vw, 46px); letter-spacing:2px; line-height:1.1;
+    background:linear-gradient(180deg,#ffffff 20%,#ffe9a8 90%); -webkit-background-clip:text; background-clip:text; color:transparent;
+    filter:drop-shadow(0 3px 0 rgba(16,34,72,.62)) drop-shadow(0 0 16px rgba(120,220,255,.55));
+  }
+  #bannerSub{
+    margin-top:3px; font-size:12px; letter-spacing:4px; text-transform:uppercase; font-weight:700;
+    color:#ecf9ff; text-shadow:0 2px 4px rgba(10,20,50,.75);
+  }
+  #bannerSub.lore{ letter-spacing:.5px; text-transform:none; font-size:14px; font-weight:600; }
+
+  #popups{ position:absolute; inset:0; overflow:hidden; pointer-events:none; }
+  .dmg{
+    position:absolute; font-family:'Jua','Pretendard',sans-serif; font-size:23px; line-height:1; color:#fff;
+    text-shadow:0 2px 0 rgba(10,20,44,.7), 0 0 8px rgba(0,0,0,.35);
+    transform:translate(-50%,-50%); animation:dmgPop .78s cubic-bezier(.2,.7,.3,1) forwards; white-space:nowrap;
+  }
+  .dmg.crit{ color:#ffe15a; font-size:31px; }
+  .dmg.hurt{ color:#ff8296; font-size:25px; }
+  .dmg.heal{ color:#8bf5a8; }
+  .dmg.mana{ color:#8fe6ff; }
+  .dmg.sp{ color:#ffe27a; font-size:22px; letter-spacing:.5px; text-shadow:0 2px 0 rgba(70,48,0,.85), 0 0 14px rgba(255,210,90,.9); }
+  .dmg.lifesteal{ color:#a8ffbe; font-size:25px; letter-spacing:.5px; text-shadow:0 2px 0 rgba(8,52,24,.8), 0 0 14px rgba(120,255,160,.9), 0 0 26px rgba(255,220,110,.55); }
+  .dmg.riposte{ color:#ff7d4a; font-size:36px; letter-spacing:1.5px; text-shadow:0 3px 0 rgba(70,16,0,.85), 0 0 18px rgba(255,120,60,.95), 0 0 34px rgba(255,210,90,.75); }
+  .dmg.dodge{ color:#d9fbff; font-size:20px; }
+  .dmg.parry{
+    color:#fff4b8; font-family:'Jua','Pretendard',sans-serif; font-size:34px; letter-spacing:1.5px;
+    text-shadow:0 3px 0 rgba(92,48,0,.8), 0 0 18px rgba(255,210,90,.95), 0 0 34px rgba(255,170,40,.7);
+  }
+  .dmg.counter{ color:#ffd24a; font-size:30px; letter-spacing:1px; text-shadow:0 2px 0 rgba(70,30,0,.8), 0 0 14px rgba(255,170,50,.85); }
+  .dmg.skill{ color:#9ff2ff; font-size:30px; letter-spacing:1px; text-shadow:0 2px 0 rgba(6,44,66,.9), 0 0 16px rgba(120,230,255,.95); }
+  @keyframes dmgPop{
+    0%{ opacity:0; transform:translate(-50%,-50%) scale(.45); }
+    14%{ opacity:1; transform:translate(-50%,-105%) scale(1.18); }
+    30%{ transform:translate(-50%,-125%) scale(1); }
+    100%{ opacity:0; transform:translate(-50%,-270%) scale(.94); }
+  }
+
+  /* ============ v4: active skill dock (desktop) & interact hint ============ */
+  #skillDock{
+    display:none; position:absolute; left:50%; bottom:calc(56px + env(safe-area-inset-bottom)); transform:translateX(-50%);
+    gap:8px; pointer-events:none;
+  }
+  body:not(.touchUI) #skillDock{ display:flex; }
+  .sdSlot{
+    pointer-events:auto; cursor:pointer; position:relative; width:124px; height:46px; border-radius:14px; overflow:hidden;
+    background:linear-gradient(180deg, rgba(22,44,86,.72), rgba(10,22,46,.78)); border:1.5px solid rgba(255,255,255,.34);
+    display:flex; align-items:center; gap:6px; padding:0 8px; box-shadow:0 3px 10px rgba(0,0,0,.28);
+  }
+  .sdSlot .sdKey{
+    flex:none; min-width:20px; height:20px; padding:0 4px; border-radius:6px; background:rgba(255,255,255,.18); border:1px solid rgba(255,255,255,.4);
+    font-size:10px; font-weight:700; display:grid; place-items:center; color:#fff; white-space:nowrap;
+  }
+  .sdSlot .sdIcon{ font-size:19px; line-height:1; }
+  .sdSlot .sdName{ font-family:'Jua','Pretendard',sans-serif; font-size:12.5px; line-height:1.1; white-space:nowrap; }
+  .sdSlot .sdCd{
+    position:absolute; inset:0; display:flex; align-items:center; justify-content:center;
+    background:rgba(6,12,28,.72); font-family:'Jua','Pretendard',sans-serif; font-size:16px; color:#fff; opacity:0;
+  }
+  .sdSlot.cooling .sdCd{ opacity:1; }
+  .sdSlot.locked{ opacity:.48; filter:grayscale(.6); }
+  .sdSlot.locked .sdCd{ opacity:0; }
+  .sdSlot.locked .sdIcon{ opacity:.4; }
+  .sdSlot.ready{ border-color:rgba(150,230,255,.85); box-shadow:0 0 12px rgba(110,210,255,.35), inset 0 0 10px rgba(150,230,255,.12); }
+  .sdSlot.flash{ animation:parryPop .35s cubic-bezier(.2,.8,.3,1.25); }
+
+  #interactHint{
+    display:none; position:absolute; left:50%; bottom:calc(132px + env(safe-area-inset-bottom)); transform:translateX(-50%);
+    pointer-events:auto; align-items:center; gap:8px; cursor:pointer;
+    font-family:'Jua','Pretendard',sans-serif; font-size:17px; letter-spacing:.4px; line-height:1.1;
+    padding:10px 18px 9px; border-radius:999px; color:#fff8e0;
+    background:linear-gradient(180deg, rgba(24,48,92,.88), rgba(10,22,48,.9)); border:2px solid rgba(255,224,130,.95);
+    box-shadow:0 4px 16px rgba(0,0,0,.4), 0 0 18px rgba(255,210,90,.4);
+  }
+  #interactHint.show{ display:flex; animation:ripostePulse .55s ease-in-out infinite alternate; }
+  #interactHint b{ display:inline-grid; place-items:center; min-width:26px; height:26px; padding:0 6px; border-radius:8px; background:rgba(255,255,255,.2); border:1px solid rgba(255,255,255,.5); font-size:14px; }
+  body.touchUI #interactHint b{ display:none; }
+
+  /* ============ Touch controls ============ */
+  #joyZone{ display:none; position:absolute; left:0; bottom:0; width:52%; height:64%; pointer-events:auto; touch-action:none; z-index:12; }
+  body.touchUI #joyZone{ display:block; }
+  #joyBase{
+    position:absolute; width:128px; height:128px; border-radius:50%; transform:translate(-50%,-50%);
+    background:radial-gradient(circle at 50% 50%, rgba(255,255,255,.15), rgba(20,40,80,.30));
+    border:2px solid rgba(255,255,255,.55); box-shadow:0 4px 18px rgba(10,30,60,.28), inset 0 0 24px rgba(255,255,255,.12);
+    opacity:0; transition:opacity .15s; pointer-events:none;
+  }
+  #joyBase.on{ opacity:1; }
+  #joyKnob{
+    position:absolute; left:50%; top:50%; width:56px; height:56px; border-radius:50%; transform:translate(-50%,-50%);
+    background:radial-gradient(circle at 35% 30%, #ffffff, #bfe9ff 55%, #7cc7f5);
+    border:2px solid rgba(255,255,255,.95); box-shadow:0 4px 12px rgba(10,40,80,.4);
+  }
+  #touchBtns{
+    display:none; position:absolute; right:calc(10px + env(safe-area-inset-right));
+    bottom:calc(14px + env(safe-area-inset-bottom)); width:300px; height:228px; pointer-events:none; z-index:13;
+    transform-origin:bottom right;
+  }
+  @media (max-width: 430px){ #touchBtns{ transform:scale(.82); } }
+  body.touchUI #touchBtns{ display:block; }
+  .tbtn{
+    position:absolute; border-radius:50%; border:2px solid rgba(255,255,255,.62);
+    background:radial-gradient(circle at 35% 28%, rgba(255,255,255,.38), rgba(22,46,88,.58) 72%);
+    color:#fff; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:0;
+    pointer-events:auto; touch-action:none; padding:0; cursor:pointer;
+    box-shadow:0 5px 14px rgba(8,24,50,.36), inset 0 0 12px rgba(255,255,255,.12);
+    backdrop-filter:blur(4px); -webkit-backdrop-filter:blur(4px);
+  }
+  .tbtn span{ line-height:1; }
+  .tbtn em{ font-style:normal; font-family:'Jua','Pretendard',sans-serif; font-size:11px; opacity:.95; letter-spacing:.5px; margin-top:1px; }
+  .tbtn.big{ width:96px; height:96px; right:0; bottom:0; font-size:33px; border-color:rgba(255,230,150,.92);
+    background:radial-gradient(circle at 35% 28%, rgba(255,245,200,.58), rgba(214,108,48,.66) 72%); }
+  .tbtn.small{ width:68px; height:68px; font-size:22px; }
+  /* v7/v9: 3-row layout — 🛡️ 방어(가드) is the big button right beside ⚔️ 공격 (thumb zone) */
+  #btnGuard{ right:102px; bottom:4px; width:84px; height:84px; font-size:30px; border-width:2.5px; border-color:rgba(255,232,150,.98);
+    background:radial-gradient(circle at 35% 28%, rgba(255,248,210,.66), rgba(178,116,36,.74) 72%);
+    box-shadow:0 6px 16px rgba(60,36,4,.48), inset 0 0 14px rgba(255,240,190,.32); z-index:2; }
+  #btnGuard em{ font-size:12.5px; }
+  #btnHeal{ right:196px; bottom:6px; width:56px; height:56px; font-size:19px; border-color:rgba(160,255,190,.92);
+    background:radial-gradient(circle at 35% 28%, rgba(220,255,225,.52), rgba(38,150,86,.66) 72%);
+    box-shadow:0 5px 14px rgba(8,60,28,.42), inset 0 0 12px rgba(210,255,225,.25); }
+  #btnHeal.dim{ opacity:.5; }
+  #btnJump{ right:0; bottom:104px; width:62px; height:62px; font-size:20px; border-color:rgba(190,240,255,.92);
+    background:radial-gradient(circle at 35% 28%, rgba(225,248,255,.55), rgba(40,120,168,.66) 72%); }
+  #btnRoll{ right:72px; bottom:102px; width:64px; height:64px; }
+  #btnMagic{ right:146px; bottom:102px; width:64px; height:64px; border-color:rgba(150,230,255,.88);
+    background:radial-gradient(circle at 35% 28%, rgba(210,245,255,.5), rgba(40,110,196,.62) 72%); }
+  .tbtn.skill{ width:52px; height:52px; font-size:18px; border-color:rgba(150,235,255,.9);
+    background:radial-gradient(circle at 35% 28%, rgba(215,248,255,.52), rgba(28,92,150,.68) 72%); overflow:hidden; }
+  .tbtn.skill em{ font-size:9px; margin-top:0; }
+  .tbtn.skill.locked{ opacity:.5; filter:grayscale(.7); }
+  .tbtn.skill.locked .sic{ display:none; }
+  .tbtn.skill .slk{ display:none; font-size:16px; }
+  .tbtn.skill.locked .slk{ display:block; }
+  #btnWave{ right:0; bottom:172px; }
+  #btnStar{ right:60px; bottom:172px; }
+  #btnWhirl{ right:120px; bottom:172px; }
+  #btnSlam{ right:180px; bottom:172px; }
+  #btnDash{ right:240px; bottom:176px; width:44px; height:44px; font-size:15px; }
+  #exploreHint{ position:absolute; left:50%; bottom:calc(178px + env(safe-area-inset-bottom)); transform:translateX(-50%) translateY(8px); max-width:min(86vw,720px); padding:9px 16px 8px; border-radius:999px; background:rgba(8,20,42,.84); border:1px solid rgba(255,221,120,.62); box-shadow:0 8px 22px rgba(4,10,26,.45); color:#fff6dd; font-family:'Jua','Pretendard',sans-serif; font-size:14px; letter-spacing:.1px; text-align:center; opacity:0; pointer-events:none; transition:opacity .25s ease, transform .25s ease; z-index:6; }
+  #exploreHint.show{ opacity:1; transform:translateX(-50%) translateY(0); }
+  body.touchUI #exploreHint{ bottom:calc(292px + env(safe-area-inset-bottom)); font-size:12.5px; }
+  .tbtn .tcd{ position:absolute; inset:0; display:none; align-items:center; justify-content:center; border-radius:50%; background:rgba(6,12,28,.72); font-family:'Jua','Pretendard',sans-serif; font-size:13px; }
+  .tbtn.cooling .tcd{ display:flex; }
+  .tbtn.pressed{ transform:scale(.9); filter:brightness(1.35); }
+  .tbtn.held{ transform:scale(.93); filter:brightness(1.32); border-color:#ffe680; box-shadow:0 0 18px rgba(255,220,100,.85), inset 0 0 14px rgba(255,236,170,.5); }
+
+  #journalList{ display:flex; flex-direction:column; gap:8px; margin:10px 0 12px; }
+  .jGroup{ font-family:'Jua','Pretendard',sans-serif; font-size:13px; letter-spacing:.4px; color:#ffe9a8; margin:8px 0 2px; opacity:.9; }
+  .jEntry{ background:rgba(255,255,255,.06); border:1px solid rgba(255,255,255,.14); border-radius:12px; padding:9px 12px; text-align:left; }
+  .jEntry .jHead{ display:flex; align-items:center; gap:7px; font-family:'Jua','Pretendard',sans-serif; font-size:14.5px; color:#fff; }
+  .jEntry .jSub{ font-family:'Pretendard',sans-serif; font-size:11px; opacity:.72; margin-left:auto; font-weight:400; white-space:nowrap; }
+  .jEntry .jText{ font-size:12.8px; line-height:1.55; margin-top:5px; color:#e6eefc; white-space:pre-line; }
+  .jEntry.locked{ opacity:.55; }
+  .jEntry.locked .jText{ font-style:italic; color:#c8d4e8; }
+  .jTag{ font-size:10px; padding:1px 7px; border-radius:999px; background:rgba(255,214,90,.18); border:1px solid rgba(255,214,90,.5); color:#ffe9a8; }
+  .jEntry.done .jText{ color:#fff6d8; }
+  #keyHints{
+    display:none; position:absolute; left:50%; bottom:calc(12px + env(safe-area-inset-bottom)); transform:translateX(-50%);
+    background:rgba(10,22,44,.52); border:1px solid var(--line); padding:7px 14px 6px; border-radius:999px;
+    font-size:12px; letter-spacing:.1px; white-space:nowrap; backdrop-filter:blur(6px); -webkit-backdrop-filter:blur(6px); color:#f2f8ff;
+  }
+  body:not(.touchUI) #keyHints{ display:block; }
+  body.touchUI #keyHints{ display:none; }
+  @media (max-width: 900px){ #keyHints{ display:none !important; } #skillDock{ bottom:calc(30px + env(safe-area-inset-bottom)); } }
+
+  #hurtFlash{ position:absolute; inset:0; pointer-events:none; opacity:0; transition:opacity .25s ease; box-shadow:inset 0 0 110px 4px rgba(255,48,86,.55); }
+  #hurtFlash.on{ opacity:1; transition:opacity .04s; }
+  #parryFlash{ position:absolute; inset:0; pointer-events:none; opacity:0; transition:opacity .28s ease; box-shadow:inset 0 0 150px 12px rgba(255,214,90,.78), inset 0 0 60px 4px rgba(255,246,210,.55); }
+  #parryFlash.on{ opacity:1; transition:opacity .04s; }
+  #healFlash{ position:absolute; inset:0; pointer-events:none; opacity:0; transition:opacity .3s ease; box-shadow:inset 0 0 130px 8px rgba(110,255,160,.55), inset 0 0 50px 2px rgba(255,240,170,.35); }
+  #healFlash.on{ opacity:1; transition:opacity .05s; }
+
+  /* ============ Start overlay ============ */
+  #startOverlay{
+    position:fixed; inset:0; z-index:30; display:flex; align-items:center; justify-content:center; padding:18px;
+    background:linear-gradient(180deg, rgba(8,20,44,.10) 0%, rgba(8,20,44,.36) 55%, rgba(8,20,44,.70) 100%);
+    transition:opacity .5s ease, visibility .5s;
+  }
+  #startOverlay.hidden{ opacity:0; visibility:hidden; pointer-events:none; }
+  .startCard{
+    width:min(92vw, 520px); max-height:94vh; overflow:auto; text-align:center; padding:22px 20px 18px; border-radius:28px;
+    background:linear-gradient(165deg, rgba(20,44,86,.70), rgba(12,26,52,.78));
+    border:1.5px solid rgba(255,255,255,.34);
+    box-shadow:0 18px 50px rgba(4,14,34,.45), inset 0 1px 0 rgba(255,255,255,.25);
+    backdrop-filter:blur(10px); -webkit-backdrop-filter:blur(10px);
+  }
+  .crest{
+    width:68px; height:68px; margin:0 auto 8px; border-radius:50%; display:grid; place-items:center; font-size:34px;
+    background:radial-gradient(circle at 35% 30%, #fff3c4, #ffb347 55%, #e0703a);
+    box-shadow:0 6px 18px rgba(255,150,60,.45), inset 0 -3px 0 rgba(120,50,10,.25);
+  }
+  .startCard h1{
+    margin:0; font-family:'Jua','Pretendard',sans-serif; font-weight:400; font-size:clamp(34px, 8.4vw, 46px); line-height:1.02; letter-spacing:1px;
+    background:linear-gradient(180deg,#ffffff 25%,#ffe9a8 95%); -webkit-background-clip:text; background-clip:text; color:transparent;
+    filter:drop-shadow(0 3px 0 rgba(10,25,55,.55));
+  }
+  .startCard h1 span{ display:block; font-size:.5em; letter-spacing:9px; margin-top:4px; padding-left:9px; }
+  .tagline{ margin:9px 0 13px; font-size:14px; color:#d9efff; line-height:1.45; text-shadow:0 1px 2px rgba(0,0,0,.4); }
+  #startBtn{
+    font-family:'Jua','Pretendard',sans-serif; font-size:22px; letter-spacing:1px; padding:13px 46px 12px;
+    border-radius:999px; border:none; cursor:pointer; color:#3a2200;
+    background:linear-gradient(180deg,#ffe58a,#ffa94a);
+    box-shadow:0 6px 0 #b96a1e, 0 10px 22px rgba(0,0,0,.32), inset 0 1px 0 rgba(255,255,255,.6);
+    animation:btnPulse 1.8s ease-in-out infinite;
+  }
+  #startBtn:active{ transform:translateY(4px); box-shadow:0 2px 0 #b96a1e, 0 4px 10px rgba(0,0,0,.3); }
+  @keyframes btnPulse{ 0%,100%{ transform:scale(1); } 50%{ transform:scale(1.045); } }
+  .legend{ margin-top:13px; display:grid; grid-template-columns:1fr 1fr; gap:5px 8px; text-align:left; font-size:11.5px; color:#cfe6ff; }
+  .legend span{ display:flex; align-items:center; justify-content:space-between; gap:6px; background:rgba(255,255,255,.07); border:1px solid rgba(255,255,255,.14); border-radius:10px; padding:4px 8px; }
+  .legend b{ font-weight:600; color:#fff; background:rgba(255,255,255,.15); padding:1px 6px 0; border-radius:6px; white-space:nowrap; }
+  .kpRow{ margin-top:12px; padding:8px 10px 9px; border-radius:14px; background:rgba(255,255,255,.06); border:1px solid rgba(255,255,255,.18); }
+  .kpRowLabel{ display:block; font-size:11px; letter-spacing:.4px; color:#ffe9a8; margin-bottom:6px; text-align:center; font-weight:700; }
+  .kpOpts{ display:grid; grid-template-columns:1fr 1fr; gap:6px; }
+  .kpOpt{
+    display:flex; flex-direction:column; align-items:center; justify-content:center; gap:1px; padding:7px 6px 6px; border-radius:10px;
+    border:1.5px solid rgba(255,255,255,.22); background:rgba(255,255,255,.06); color:#dcecff; font-family:'Pretendard',sans-serif;
+    font-size:12.5px; font-weight:800; cursor:pointer; line-height:1.2;
+  }
+  .kpOpt small{ font-size:9.5px; font-weight:600; opacity:.78; }
+  .kpOpt.active{ border-color:#ffe27a; background:linear-gradient(180deg, rgba(255,226,122,.32), rgba(255,170,60,.2)); color:#fff8e0; box-shadow:0 0 12px rgba(255,214,90,.4); }
+  .kpOpt:active{ transform:scale(.97); }
+
+  /* ============ Result overlays ============ */
+  .overlay{
+    position:fixed; inset:0; z-index:40; display:flex; align-items:center; justify-content:center; padding:18px;
+    background:rgba(6,14,32,.58); backdrop-filter:blur(4px); -webkit-backdrop-filter:blur(4px);
+    opacity:1; transition:opacity .4s, visibility .4s;
+  }
+  .overlay.hidden{ opacity:0; visibility:hidden; pointer-events:none; }
+  .ovCard{
+    text-align:center; padding:26px 26px 24px; border-radius:26px; width:min(88vw, 420px);
+    background:linear-gradient(165deg, rgba(24,46,88,.92), rgba(12,24,50,.95));
+    border:1.5px solid rgba(255,255,255,.32); box-shadow:0 18px 50px rgba(0,0,0,.45);
+  }
+  .ovCard h2{ margin:0 0 8px; font-family:'Jua','Pretendard',sans-serif; font-weight:400; font-size:32px; }
+  #defeatOverlay h2{ color:#ff9aae; }
+  #winOverlay h2{ color:#ffe07a; }
+  .ovCard p{ margin:0 0 18px; color:#d6e9ff; font-size:14px; line-height:1.55; }
+  #winStats{ margin-top:-8px !important; color:#ffe9a8 !important; font-family:'Jua','Pretendard',sans-serif; font-size:15px !important; letter-spacing:.3px; }
+  #winStats:empty{ display:none; }
+  .ovBtn{
+    font-family:'Jua','Pretendard',sans-serif; font-size:19px; padding:12px 34px 11px; border-radius:999px; border:none; cursor:pointer;
+    background:linear-gradient(180deg,#ffe07a,#ffa24a); color:#3a2200; box-shadow:0 5px 0 #b96a1e, 0 8px 18px rgba(0,0,0,.3);
+  }
+  .ovBtn:active{ transform:translateY(3px); box-shadow:0 2px 0 #b96a1e; }
+
+  /* ============ v4: modals (world map & skill tree) ============ */
+  .modal{
+    position:fixed; inset:0; z-index:46; display:flex; align-items:center; justify-content:center; padding:14px;
+    background:rgba(5,12,28,.62); backdrop-filter:blur(6px); -webkit-backdrop-filter:blur(6px);
+    opacity:1; transition:opacity .22s ease, visibility .22s;
+  }
+  .modal.hidden{ opacity:0; visibility:hidden; pointer-events:none; }
+  .modalCard{
+    width:min(94vw, 760px); max-height:92vh; overflow:auto; touch-action:pan-y; -webkit-overflow-scrolling:touch;
+    border-radius:24px; padding:16px 16px 14px;
+    background:linear-gradient(165deg, rgba(20,42,84,.94), rgba(9,20,44,.96));
+    border:1.5px solid rgba(255,255,255,.32); box-shadow:0 18px 55px rgba(0,0,0,.5), inset 0 1px 0 rgba(255,255,255,.2);
+  }
+  .modalHead{ display:flex; align-items:center; gap:8px; margin-bottom:10px; }
+  .modalHead h2{ margin:0; font-family:'Jua','Pretendard',sans-serif; font-weight:400; font-size:22px; letter-spacing:.6px; color:#fff4cf; flex:1; }
+  .spWallet{
+    font-family:'Jua','Pretendard',sans-serif; font-size:16px; padding:5px 12px 4px; border-radius:999px;
+    background:rgba(255,214,90,.14); border:1.5px solid rgba(255,222,120,.75); color:#fff2c0; white-space:nowrap;
+  }
+  .spWallet b{ color:#ffe27a; font-size:19px; }
+  .modalClose{
+    flex:none; width:40px; height:40px; border-radius:50%; border:1.5px solid rgba(255,255,255,.4); background:rgba(255,255,255,.12);
+    color:#fff; font-size:18px; cursor:pointer; padding:0;
+  }
+  .modalClose:active{ transform:scale(.92); }
+
+  /* world map */
+  .mapWrap{ position:relative; width:100%; max-width:560px; margin:0 auto; aspect-ratio:1/1; border-radius:18px; overflow:hidden; border:2px solid rgba(255,255,255,.34); background:#173a6a; }
+  #worldMapCanvas{ width:100%; height:100%; display:block; }
+  .mapLegend{ display:flex; flex-wrap:wrap; gap:5px 12px; justify-content:center; font-size:11.5px; color:#cfe4ff; margin:8px 0 8px; }
+  .mapLegend i{ font-style:normal; margin-right:3px; }
+  .warpList{ display:grid; grid-template-columns:repeat(auto-fill, minmax(150px, 1fr)); gap:7px; }
+  .warpBtn{
+    display:flex; align-items:center; gap:7px; padding:9px 10px; border-radius:12px; cursor:pointer; text-align:left;
+    border:1.5px solid rgba(255,224,130,.65); background:linear-gradient(180deg, rgba(70,56,20,.6), rgba(34,28,10,.7)); color:#fff4d0;
+    font-family:'Pretendard',sans-serif; font-size:13px; line-height:1.2;
+  }
+  .warpBtn b{ display:block; font-family:'Jua','Pretendard',sans-serif; font-weight:400; font-size:14.5px; }
+  .warpBtn small{ opacity:.8; font-size:10.5px; }
+  .warpBtn:active{ transform:scale(.97); }
+  .warpBtn.locked{ border-color:rgba(255,255,255,.22); background:rgba(255,255,255,.06); color:#9fb2cf; cursor:default; }
+  .warpBtn.current{ border-color:#8fe8ff; box-shadow:0 0 12px rgba(110,220,255,.45); }
+
+  /* skill tree */
+  .skillTrees{ display:grid; grid-template-columns:repeat(3, minmax(0, 1fr)); gap:9px; }
+  .treeCol{ min-width:0; }
+  .treeHead{ display:flex; align-items:center; justify-content:center; gap:5px; padding:6px 4px; border-radius:12px; margin-bottom:7px;
+    font-family:'Jua','Pretendard',sans-serif; font-size:15px; letter-spacing:.5px; background:rgba(255,255,255,.08); border:1.5px solid rgba(255,255,255,.22); }
+  .treeHead small{ font-size:11px; opacity:.8; font-family:'Pretendard',sans-serif; }
+  .node{
+    position:relative; margin-bottom:16px; padding:8px 8px 7px; border-radius:13px; cursor:pointer;
+    background:linear-gradient(180deg, rgba(30,52,96,.75), rgba(14,26,54,.82)); border:1.5px solid rgba(255,255,255,.24);
+    transition:transform .1s, box-shadow .15s, border-color .15s;
+  }
+  .node:last-child{ margin-bottom:2px; }
+  .node::after{ content:'▼'; position:absolute; left:50%; bottom:-15px; transform:translateX(-50%); font-size:10px; color:rgba(255,255,255,.3); }
+  .node:last-child::after{ display:none; }
+  .node .nTop{ display:flex; align-items:center; gap:5px; margin-bottom:3px; }
+  .node .nIcon{ font-size:15px; line-height:1; }
+  .node .nName{ font-family:'Jua','Pretendard',sans-serif; font-size:13px; line-height:1.15; color:#fff; }
+  .node .nDesc{ font-size:10.8px; line-height:1.35; color:#c9dcf5; word-break:keep-all; }
+  .node .nCost{ margin-top:5px; display:inline-block; font-size:10.5px; font-weight:700; padding:2px 7px 1px; border-radius:999px; background:rgba(255,255,255,.14); color:#ffe9a8; }
+  .node.avail{ border-color:#ffe27a; box-shadow:0 0 14px rgba(255,214,90,.55); animation:nodeGlow 1.2s ease-in-out infinite alternate; }
+  @keyframes nodeGlow{ 0%{ box-shadow:0 0 8px rgba(255,214,90,.35); } 100%{ box-shadow:0 0 18px rgba(255,214,90,.75); } }
+  .node.avail .nCost{ background:linear-gradient(180deg,#ffe27a,#ffa63c); color:#3a2200; }
+  .node.owned{ border-color:rgba(140,240,190,.85); background:linear-gradient(180deg, rgba(24,78,64,.82), rgba(10,40,34,.88)); }
+  .node.owned::before{ content:'✓'; position:absolute; top:-7px; right:-7px; width:22px; height:22px; border-radius:50%; background:linear-gradient(180deg,#8bffc0,#28c97a); color:#04351c; font-weight:800; font-size:13px; display:grid; place-items:center; box-shadow:0 2px 8px rgba(0,0,0,.4); }
+  .node.owned .nCost{ background:rgba(120,255,190,.22); color:#a8ffd0; }
+  .node.owned .nDesc{ color:#d6f5e6; }
+  .node.locked{ opacity:.55; }
+  .node.locked .nCost{ color:#9fb2cf; }
+  .node.locked::before{ content:'🔒'; position:absolute; top:6px; right:6px; font-size:11px; opacity:.8; }
+  .node.pop{ animation:parryPop .4s cubic-bezier(.2,.8,.3,1.25); }
+  .skillFoot{ margin-top:9px; text-align:center; font-size:11.5px; color:#a9c4e6; }
+  .skillTotals{ display:flex; justify-content:center; gap:14px; flex-wrap:wrap; font-size:11.5px; color:#cfe4ff; margin-bottom:8px; }
+
+  /* wide screens: slightly bigger HUD */
+  @media (min-width: 900px){
+    .heart{ width:32px; height:32px; }
+    #minimap{ width:150px; height:150px; }
+    #zonePill{ font-size:15px; }
+    .bar{ width:160px; }
+  }
+  @media (max-width: 760px){
+    #bossBar{ top:calc(158px + env(safe-area-inset-top)); width:66vw; }
+    #bossName{ font-size:13px; }
+    #banner{ top:22%; }
+    .modalCard{ padding:12px 10px 10px; border-radius:20px; }
+    .modalHead h2{ font-size:18px; }
+    .node .nName{ font-size:11.5px; }
+    .node .nDesc{ font-size:10px; }
+    .node{ padding:6px 6px 6px; margin-bottom:14px; }
+    .treeHead{ font-size:13px; }
+  }
+
+  /* ---------- v6: 바람의 마을 · 결계 · 유물 · 스토리 UI ---------- */
+  #goalPill{ margin-top:4px; max-width:236px; padding:5px 10px 4px; border-radius:999px; background:rgba(10,22,48,.72); border:1px solid rgba(255,226,122,.55); color:#fff2c8; font-family:'Pretendard',sans-serif; font-size:11.5px; font-weight:700; line-height:1.25; text-align:center; box-shadow:0 4px 12px rgba(4,10,26,.35); word-break:keep-all; }
+  #cineSub{ position:absolute; left:50%; top:calc(12% + env(safe-area-inset-top)); transform:translate(-50%, -8px); max-width:min(90vw,760px); padding:14px 22px 13px; border-radius:16px; background:linear-gradient(180deg, rgba(6,14,32,.82), rgba(6,14,32,.6)); border:1px solid rgba(255,232,170,.45); color:#fff8e6; font-family:'Pretendard',sans-serif; font-size:16px; line-height:1.55; text-align:center; text-shadow:0 2px 10px rgba(0,0,0,.7); opacity:0; pointer-events:none; transition:opacity .5s ease, transform .5s ease; z-index:20; }
+  #cineSub.show{ opacity:1; transform:translate(-50%, 0); pointer-events:auto; cursor:pointer; }
+  #cineSub b{ color:#ffe08a; }
+  #npcDialog{ position:absolute; left:50%; bottom:calc(150px + env(safe-area-inset-bottom)); transform:translateX(-50%); width:min(92vw,640px); padding:12px 16px 12px; border-radius:18px; background:linear-gradient(180deg, rgba(16,28,54,.94), rgba(8,16,36,.96)); border:1.5px solid rgba(255,226,150,.7); box-shadow:0 14px 34px rgba(2,6,20,.6); color:#f4f8ff; z-index:18; pointer-events:auto; }
+  #npcDialog.hidden{ display:none; }
+  #npcDialog.pop{ animation:npcPop .26s cubic-bezier(.2,.8,.3,1.2); }
+  @keyframes npcPop{ 0%{ transform:translateX(-50%) translateY(10px) scale(.96); opacity:.4; } 100%{ transform:translateX(-50%) translateY(0) scale(1); opacity:1; } }
+  #npcDialog .dHead{ display:flex; align-items:baseline; gap:8px; margin-bottom:4px; }
+  #dialogName{ font-family:'Jua','Pretendard',sans-serif; font-size:17px; color:#ffe9a8; }
+  #dialogRole{ font-size:11px; color:#9fc2ea; }
+  #dialogText{ font-size:14.5px; line-height:1.5; color:#eef5ff; word-break:keep-all; }
+  #dialogBtn{ margin-top:8px; float:right; padding:7px 16px; border-radius:999px; border:1px solid rgba(255,226,150,.7); background:linear-gradient(180deg,#ffe08a,#f0a63c); color:#3a2200; font-family:'Pretendard',sans-serif; font-weight:800; font-size:13px; cursor:pointer; }
+  #awakenModal{ position:absolute; left:50%; top:12%; transform:translateX(-50%); width:min(88vw,480px); padding:16px 20px 14px; border-radius:20px; text-align:center; background:radial-gradient(circle at 50% 0%, rgba(255,226,140,.28), rgba(10,18,42,.93) 62%); border:1.5px solid rgba(255,226,140,.85); box-shadow:0 0 34px rgba(255,206,90,.42), 0 16px 36px rgba(2,6,20,.6); color:#fff8e6; z-index:24; }
+  #awakenModal.hidden{ display:none; }
+  #awakenModal.pop{ animation:awakenPop .45s cubic-bezier(.2,.9,.3,1.3); }
+  @keyframes awakenPop{ 0%{ transform:translateX(-50%) scale(.82); opacity:0; } 60%{ transform:translateX(-50%) scale(1.04); opacity:1; } 100%{ transform:translateX(-50%) scale(1); } }
+  #awakenIcon{ font-size:42px; line-height:1; filter:drop-shadow(0 0 12px rgba(255,226,140,.85)); }
+  #awakenName{ font-family:'Jua','Pretendard',sans-serif; font-size:21px; color:#ffe9a8; margin-top:4px; letter-spacing:.5px; }
+  #awakenDesc{ font-size:13.5px; line-height:1.45; color:#f1f6ff; margin-top:4px; word-break:keep-all; }
+  #awakenSrc{ font-size:11px; color:#a9c8ee; margin-top:4px; }
+  #awakenBtn{ margin-top:10px; padding:8px 22px; border-radius:999px; border:none; background:linear-gradient(180deg,#ffe89a,#f2a83a); color:#3a2200; font-family:'Pretendard',sans-serif; font-weight:800; font-size:13.5px; cursor:pointer; box-shadow:0 4px 14px rgba(240,166,60,.45); }
+  #endingOverlay{ position:fixed; inset:0; display:grid; place-items:center; background:radial-gradient(circle at 50% 30%, rgba(70,150,220,.45), rgba(6,12,32,.93)); z-index:60; padding:16px; overflow:auto; }
+  #endingOverlay.hidden{ display:none; }
+  #endingOverlay .endCard{ width:min(94vw,640px); padding:22px 22px 18px; border-radius:24px; text-align:center; background:linear-gradient(180deg, rgba(22,44,82,.95), rgba(8,16,38,.97)); border:2px solid rgba(255,226,140,.8); box-shadow:0 0 46px rgba(255,214,110,.35), 0 20px 50px rgba(0,0,0,.6); color:#fff8ea; }
+  #endingOverlay h2{ font-family:'Jua','Pretendard',sans-serif; font-size:30px; color:#ffe9a8; margin:0 0 4px; letter-spacing:1px; }
+  #endClear{ font-size:14px; line-height:1.55; color:#e6f1ff; margin:4px 0 12px; word-break:keep-all; }
+  .endStats{ display:flex; justify-content:center; gap:18px; flex-wrap:wrap; margin-bottom:10px; }
+  .endStats div{ min-width:110px; padding:9px 12px; border-radius:14px; background:rgba(255,255,255,.08); border:1px solid rgba(255,255,255,.18); }
+  .endStats small{ display:block; font-size:10.5px; color:#a9c8ee; letter-spacing:.5px; }
+  .endStats b{ font-family:'Jua','Pretendard',sans-serif; font-size:22px; color:#ffe9a8; }
+  #endRelics{ display:flex; flex-wrap:wrap; justify-content:center; gap:6px; margin:8px 0 6px; }
+  .endRelic{ padding:5px 10px; border-radius:999px; background:rgba(255,226,140,.14); border:1px solid rgba(255,226,140,.45); font-size:11.5px; color:#fff3cf; }
+  #endParry{ font-size:12px; color:#bcd6f5; margin:6px 0 12px; }
+  .endBtn{ padding:11px 28px; border-radius:999px; border:none; background:linear-gradient(180deg,#ffe89a,#f2a83a); color:#3a2200; font-family:'Pretendard',sans-serif; font-weight:800; font-size:15px; cursor:pointer; box-shadow:0 6px 18px rgba(240,166,60,.45); }
+  #relicPanel{ margin-top:12px; padding-top:10px; border-top:1px solid rgba(255,255,255,.14); }
+  .relicHead{ display:flex; justify-content:center; gap:8px; font-family:'Jua','Pretendard',sans-serif; font-size:15px; color:#ffe9a8; margin-bottom:8px; }
+  .relicHead span{ font-family:'Pretendard',sans-serif; font-size:12px; color:#bcd6f5; align-self:center; }
+  .relicGrid{ display:grid; grid-template-columns:repeat(2, minmax(0,1fr)); gap:7px; }
+  .relic{ display:flex; gap:7px; align-items:flex-start; padding:7px 8px; border-radius:12px; border:1.5px solid rgba(255,255,255,.18); background:rgba(255,255,255,.05); text-align:left; }
+  .relic.own{ border-color:rgba(255,226,140,.7); background:linear-gradient(180deg, rgba(80,62,20,.55), rgba(34,26,8,.6)); }
+  .relic.lock{ opacity:.62; }
+  .relic .rIcon{ font-size:19px; line-height:1.1; }
+  .relic b{ display:block; font-family:'Jua','Pretendard',sans-serif; font-weight:400; font-size:13px; color:#fff4d8; line-height:1.2; }
+  .relic small{ display:block; font-size:10.5px; line-height:1.3; color:#cfe0f6; margin-top:2px; word-break:keep-all; }
+  .relic em{ display:block; font-style:normal; font-size:9.5px; color:#96b4dc; margin-top:2px; }
+  .relicFoot{ margin-top:8px; text-align:center; font-size:11.5px; color:#ffe9a8; }
+  #resetBtn, #startResetBtn{ cursor:pointer; font-family:'Pretendard',sans-serif; }
+  #resetBtn{ margin:10px auto 0; display:block; padding:8px 16px; border-radius:999px; background:rgba(255,120,100,.12); border:1px solid rgba(255,150,130,.55); color:#ffd6cc; font-size:12px; font-weight:700; }
+  #startResetBtn{ margin-top:10px; padding:8px 18px; border-radius:999px; background:rgba(255,255,255,.08); border:1px solid rgba(255,200,180,.5); color:#ffd6cc; font-size:12.5px; font-weight:700; }
+  @media (max-width: 760px){
+    .relicGrid{ grid-template-columns:1fr; }
+    #cineSub{ font-size:13px; padding:10px 14px; }
+    #npcDialog{ bottom:calc(230px + env(safe-area-inset-bottom)); padding:10px 12px; }
+    #dialogText{ font-size:13px; }
+    #goalPill{ max-width:190px; font-size:10px; }
+    #awakenModal{ top:9%; padding:12px 14px; }
+    #awakenName{ font-size:18px; }
+  }
+</style>
+</head>
+<body>
+<canvas id="game"></canvas>
+
+<div id="hud">
+  <div id="hudLeft">
+    <div id="hearts"></div>
+    <div class="barRow"><span class="bi">⚡</span><div class="bar" id="staminaBar"><div class="fill" id="staminaFill"></div></div></div>
+    <div class="barRow"><span class="bi">✦</span><div class="bar" id="manaBar"><div class="fill" id="manaFill"></div></div></div>
+    <div id="parryBadge"><span class="pbIcon">🛡️</span><span id="parryCount">방어 ×0</span><span id="parryStreak"></span></div>
+    <div id="riposteHint"><span>⚔️</span><span>반격 찬스! 지금 공격!</span></div>
+    <div id="spBadge" title="스킬 트리 열기 (T · Tab)"><span class="spIcon">✦</span><span id="spCount">0</span><span class="spLabel">SP</span><span class="spHint">T 스킬</span></div>
+  </div>
+
+  <div id="hudRight">
+    <canvas id="minimap" width="256" height="256" title="월드맵 열기"></canvas>
+    <div id="zonePill">속삭임의 초원</div>
+    <div id="goalPill">🎯 첫 목표: 등대 성채 정예 기사 격파</div>
+    <div id="hudBtns">
+      <button class="hudBtn" id="mapBtn" aria-label="월드맵">🗺️</button>
+      <button class="hudBtn" id="journalBtn" aria-label="탐험 일지" title="📖 탐험 일지 (B)">📖</button>
+      <button class="hudBtn" id="skillBtn" aria-label="스킬 트리 (T·Tab)" title="스킬 트리 (T · Tab)">🌟<i id="skillDot">!</i></button>
+      <button class="hudBtn hudPreset" id="presetBtn" aria-label="조작 프리셋 전환 (현재: 할로우 나이트 식)" title="조작 프리셋: 할로우 나이트 식 (눌러서 전환)">⌨️<span id="presetBtnLabel">방향키</span></button>
+      <button class="hudBtn" id="touchBtn" aria-label="가상 조이스틱·버튼 표시" title="가상 조이스틱/버튼 (터치 UI)">🎮</button>
+      <button class="hudBtn" id="soundBtn" aria-label="음악 켜기/끄기">🔊</button>
+    </div>
+  </div>
+
+  <div id="bossBar">
+    <div id="bossName">고대 기사 · 아르카스</div>
+    <div id="bossTrack"><div id="bossFill"></div></div>
+  </div>
+
+  <div id="banner"><div id="bannerTitle"></div><div id="bannerSub"></div></div>
+
+  <div id="popups"></div>
+
+  <div id="joyZone">
+    <div id="joyBase"><div id="joyKnob"></div></div>
+  </div>
+
+  <div id="touchBtns">
+    <button class="tbtn skill" id="btnDash" aria-label="질주 도약"><span class="sic">⚡</span><span class="slk">🔒</span><em>대시</em><span class="tcd"></span></button>
+    <button class="tbtn skill" id="btnStar" aria-label="성광 메테오"><span class="sic">🌠</span><span class="slk">🔒</span><em>메테오</em><span class="tcd"></span></button>
+    <button class="tbtn skill" id="btnWave" aria-label="초승달 검기"><span class="sic">🌙</span><span class="slk">🔒</span><em>검기</em><span class="tcd"></span></button>
+    <button class="tbtn skill" id="btnWhirl" aria-label="폭풍 회전 참격"><span class="sic">🌪️</span><span class="slk">🔒</span><em>회전</em><span class="tcd"></span></button>
+    <button class="tbtn skill" id="btnSlam" aria-label="천공 낙하 강타"><span class="sic">☄️</span><span class="slk">🔒</span><em>낙하</em><span class="tcd"></span></button>
+    <button class="tbtn small" id="btnGuard" aria-label="방어(가드)"><span>🛡️</span><em>방어</em></button>
+    <button class="tbtn small" id="btnMagic" aria-label="마법"><span>✨</span><em>마법</em></button>
+    <button class="tbtn small" id="btnRoll" aria-label="구르기"><span>🌀</span><em>구르기</em></button>
+    <button class="tbtn small" id="btnHeal" aria-label="힐"><span>💚</span><em>힐</em></button>
+    <button class="tbtn" id="btnJump" aria-label="점프·활공"><span>🪶</span><em>활공</em></button>
+    <button class="tbtn big" id="btnAtk" aria-label="공격"><span>⚔️</span><em>공격</em></button>
+  </div>
+
+  <div id="skillDock">
+    <div class="sdSlot locked" id="sdWave"><span class="sdKey">Q</span><span class="sdIcon">🌙</span><span class="sdName">초승달 검기</span><span class="sdCd"></span></div>
+    <div class="sdSlot locked" id="sdWhirl"><span class="sdKey">W</span><span class="sdIcon">🌪️</span><span class="sdName">폭풍 회전</span><span class="sdCd"></span></div>
+    <div class="sdSlot locked" id="sdSlam"><span class="sdKey">E</span><span class="sdIcon">☄️</span><span class="sdName">천공 낙하</span><span class="sdCd"></span></div>
+    <div class="sdSlot locked" id="sdStar"><span class="sdKey">R</span><span class="sdIcon">🌠</span><span class="sdName">성광 메테오</span><span class="sdCd"></span></div>
+    <div class="sdSlot locked" id="sdDash"><span class="sdKey">C</span><span class="sdIcon">⚡</span><span class="sdName">질주 도약</span><span class="sdCd"></span></div>
+    <div class="sdSlot" id="sdJump"><span class="sdKey">Z</span><span class="sdIcon">🪶</span><span class="sdName">점프·활공</span><span class="sdCd"></span></div>
+  </div>
+
+  <button id="interactHint"><b>D</b><span id="interactText">워프 비석</span></button>
+
+  <div id="exploreHint"><span id="exploreHintText"></span></div>
+  <div id="cineSub"></div>
+  <div id="npcDialog" class="hidden"><div class="dHead"><span id="dialogName"></span><span id="dialogRole"></span></div><div id="dialogText"></div><button id="dialogBtn">계속 (D)</button></div>
+  <div id="awakenModal" class="hidden"><div id="awakenIcon">⚡</div><div id="awakenName"></div><div id="awakenDesc"></div><div id="awakenSrc"></div><button id="awakenBtn">계속</button></div>
+  <div id="keyHints">이동 ↑↓←→ · 점프·활공 Z·Space · 공격·클래시 X · 구르기·대시 C · 방어 V · 힐 A · 마법 S · 상호작용 D · 스킬 Q·W·E·R (1~4) · 스킬트리 T·Tab · 지도 M · 일지 B</div>
+  <div id="hurtFlash"></div>
+  <div id="parryFlash"></div>
+  <div id="healFlash"></div>
+</div>
+
+<div id="mapModal" class="modal hidden">
+  <div class="modalCard">
+    <div class="modalHead"><h2>🗺️ 아우렐리아 월드맵</h2><button class="modalClose" id="mapClose">✕</button></div>
+    <div class="mapWrap"><canvas id="worldMapCanvas" width="720" height="720"></canvas></div>
+    <div class="mapLegend">
+      <span><i>🧭</i>현재 위치</span><span><i>⛩️</i>워프 비석(금색=해금)</span><span><i>💀</i>보스</span>
+      <span><i>🌀</i>상승 기류</span><span><i>💧</i>회복의 샘</span><span><i>📜</i>고대 비석</span>
+    </div>
+    <div class="warpList" id="warpList"></div>
+  </div>
+</div>
+
+<div id="journalModal" class="modal hidden">
+  <div class="modalCard">
+    <div class="modalHead"><h2>📖 탐험 일지</h2><div class="spWallet">기록 <b id="journalCount">0</b> / <span id="journalTotal">0</span></div><button class="modalClose" id="journalClose">✕</button></div>
+    <div id="journalList" class="journalList"></div>
+    <div class="skillFoot">사연은 NPC와의 대화 · 보스 조우/정화 · 새로운 지역 탐험으로 차곡차곡 늘어납니다.</div>
+  </div>
+</div>
+
+<div id="skillModal" class="modal hidden">
+  <div class="modalCard">
+    <div class="modalHead"><h2>🌟 스킬 트리</h2><div class="spWallet">✦ SP <b id="skillSp">0</b></div><button class="modalClose" id="skillClose">✕</button></div>
+    <div class="skillTotals" id="skillTotals"></div>
+    <div class="skillTrees" id="skillTrees"></div>
+    <div class="skillFoot">적 처치 · 보물상자 · 고대 비석 · 보스 격파로 SP를 획득합니다. 투자한 만큼 액티브 스킬 이펙트도 더 화려해집니다.</div>
+    <div id="relicPanel"></div>
+    <button id="resetBtn">🔄 새 게임 (초기화)</button>
+  </div>
+</div>
+
+<div id="startOverlay">
+  <div class="startCard">
+    <div class="crest">⚔️</div>
+    <h1>아우렐리아<span>바람의 섬</span></h1>
+    <p class="tagline">폭풍에 떠밀려 바람의 마을 해안에 닿은 <b>기억 잃은 여행자</b>. 손에 쥔 옛 문양의 검만이 그가 몰락한 아우렐리아 성기사단의 마지막 후계자 — <b>봉인의 계승자</b>임을 속삭인다.</p>
+    <p class="tagline" style="font-size:11.5px; opacity:.88; margin-top:4px;">봉인된 일곱 성소와 별빛 제단을 정화해 검은 침식에 잠든 여덟 수호자를 깨워라 — 설산 · 화산 · 천공 · 산호 해구 · 황금 사막 · 버섯 환상숲 · 고대 시계탑</p>
+    <button id="startBtn">모험 시작</button>
+    <div style="margin-top:8px"><button id="startResetBtn">🔄 새 게임 (초기화)</button></div>
+    <div class="kpRow" id="kpTitleRow">
+      <span class="kpRowLabel">⌨️ 조작 프리셋 (언제든 전환 · 자동 저장)</span>
+      <div class="kpOpts">
+        <button class="kpOpt active" data-kp-preset="hollow" aria-pressed="true">할로우 나이트 식<small>방향키 · Z/X/C/V · A/S/D</small></button>
+        <button class="kpOpt" data-kp-preset="standard" aria-pressed="false">표준 (WASD)<small>WASD · Space/J/K/Shift</small></button>
+      </div>
+    </div>
+    <div class="legend" id="titleLegend">
+      <span>이동 <b>↑↓←→ / 조이스틱</b></span>
+      <span>공격·점공·맞받아치기 <b>X / ⚔️</b></span>
+      <span>방어(가드) <b>V / 🛡️</b></span>
+      <span>점프·활공 <b>Z · Space (길게) / 🪶</b></span>
+      <span>대시·구르기 <b>C / 🌀</b></span>
+      <span>마법 <b>S / ✨</b></span>
+      <span>힐 <b>A / 💚</b></span>
+      <span>상호작용 <b>D / 안내 버튼</b></span>
+      <span style="grid-column:1/-1">액티브 스킬 <b>Q / W / E / R (1~4) / 🌙 🌪️ ☄️ 🌠</b></span>
+      <span>스킬 트리 <b>T · Tab / 🌟</b></span>
+      <span>월드맵 <b>M / 🗺️</b></span>
+      <span>탐험 일지 <b>B / 📖</b></span>
+      <span>가상 패드 <b>🎮 버튼</b></span>
+      <span style="grid-column:1 / -1; justify-content:center; gap:6px; border-color:rgba(255,221,120,.55); background:rgba(255,214,90,.12);"><em style="font-style:normal; white-space:nowrap;">방어 · 클래시 진화</em><b style="white-space:nowrap;">p1 마나 회수 → p2 공중 패링 → p3 반사·충격파 → p4 분노</b><i style="font-style:normal; opacity:.85; font-size:11px; line-height:1.3;">기본은 🛡️ 방어(V)=공격 1회 무피해 가드 · ⚔️ 칼날 클래시(X)=공격을 정면으로 맞받아쳐 무피해 + 짧은 경직 · 워프 비석은 D로 상호작용</i></span>
+      <span style="grid-column:1 / -1; justify-content:center; gap:6px; border-color:rgba(150,230,255,.5); background:rgba(120,200,255,.1);"><em style="font-style:normal; white-space:nowrap;">각성</em><b style="white-space:nowrap;">⚡ 바람의 망토 → 🕊️ 창공의 날개 → ✨ 영혼의 이중 도약</b><i style="font-style:normal; opacity:.82; font-size:11px; line-height:1.3;">바람의 마을(안전 지대)에서 준비하고, 성채 정예 → 설산/산호 수호자 → 사막·버섯·화산 보스를 정화해 봉인을 풀어요</i></span>
+    </div>
+  </div>
+</div>
+
+<div id="defeatOverlay" class="overlay hidden">
+  <div class="ovCard">
+    <h2>기절했다…</h2>
+    <p>아우렐리아의 수호자가 너무 강했다.<br>다시 일어나 바람의 섬으로 돌아가자.</p>
+    <button class="ovBtn" id="respawnBtn">다시 일어나기</button>
+  </div>
+</div>
+
+<div id="winOverlay" class="overlay hidden">
+  <div class="ovCard">
+    <h2 id="winTitle">🏆 승리!</h2>
+    <p id="winText">잠든 고대 기사 아르카스를 물리쳤다.<br>바람의 섬에 다시 평화가 찾아왔다.</p>
+    <p id="winStats"></p>
+    <button class="ovBtn" id="continueBtn">계속 탐험하기</button>
+  </div>
+</div>
+
+<div id="endingOverlay" class="hidden">
+  <div class="endCard">
+    <h2>✨ 아우렐리아에 빛이 돌아오다</h2>
+    <p id="endClear">여덟 수호자가 모두 잠들고, 봉인되었던 성소마다 봄빛이 스며든다.</p>
+    <div class="endStats">
+      <div><small>클리어 타임</small><b id="endTime">00:00</b></div>
+      <div><small>총 처치</small><b id="endKills">0</b></div>
+      <div><small>정화한 수호자</small><b>8 / 8</b></div>
+    </div>
+    <div id="endRelics"></div>
+    <p id="endParry"></p>
+    <button class="endBtn" id="continueEndBtn">계속 탐험하기</button>
+  </div>
+</div>
+
+<audio id="bgm" src="town-violin-theme.mp3" loop preload="auto"></audio>
+<script src="three.min.js"></script>
+<script src="game.js"></script>
+</body>
+</html>

@@ -1,0 +1,81 @@
+# Aurelia: Island of Wind
+
+A browser-based 3D action-adventure game set in an open world of wind, snow, fire, sky, sea, sand, spores, and clockwork. Explore the central Wind Island — Whispering Meadow, Windy Path, Forgotten Ruins, Altar of Starlight, Crystal Ravine, and Lighthouse Citadel — then cross the seven great causeways to the **Frostpeak Snowfield Ruins**, the **Ashfall Volcano · Obsidian Canyon**, the **Skyborne Floating Temple**, the **Abyssal Coral Trench**, the **Golden Desert · Pyramids**, the **Luminescent Mushroom Forest**, and the **Ancient Clocktower Ruins**. Fight slimes, frost wolves and elemental guardians, grow from a single-jump wanderer into a dashing, gliding, double-jumping hero, master a three-branch skill tree with four unlockable active skills, and face eight bosses: the Ancient Knight Arkas, the Frost Colossus Ragnir, the Ashen Lord Volkar, the Storm Paladin Jen, the Abyssal Kraken Abyssos, the Sun Lord Rahor, the Ancient Forest King Sylvanus, and the Automaton Lord Chronius.
+
+See [`WORLD_DESIGN.md`](WORLD_DESIGN.md) for the full world layout, biome routes (entrance → landmark → rest/reward → boss arena) and the step-by-step mobility unlock map.
+
+## Play
+
+Play directly in your browser on GitHub Pages:
+
+https://junseongparkk.github.io/aurelia-wind-island/
+
+Or open `index.html` locally in a modern browser. No build step or server is required.
+
+## Controls (v10 — two switchable presets)
+
+Two keyboard presets can be switched at any time from the **title-screen buttons** or the **⌨️ toggle button in the in-game HUD**. The choice is saved in `localStorage` (`aurelia_key_preset`); when nothing is saved the default is **Hollow Knight style (arrow keys)**. Switching immediately updates the HUD skill-slot labels, bottom hint bar, title legend, skill/relic/journal texts, warp list and stele/dummy hints. Touch controls are unchanged.
+
+| Action | Preset B — Hollow Knight style (default) | Preset A — Standard (WASD) | Touch |
+| --- | --- | --- | --- |
+| Move | Arrow keys ↑ ↓ ← → | WASD + arrow keys | On-screen joystick |
+| Jump / Double jump / Glide | Z (or Space); hold while airborne to glide | Space (hold to glide) | 🪶 button |
+| Attack / Air attack / Sword Clash | X | J or Z | ⚔️ button |
+| Roll / Air Dash | C | Shift | 🌀 / ⚡ button |
+| Guard (pure defense) | V | K / L / F (or right-click) | 🛡️ button |
+| Heal | A | H or R | 💚 button |
+| Magic | S | U | ✨ button |
+| Interact (NPC, warp stone, stele, chest, dummy) | D | E | on-screen prompt |
+| Active skills 1–4 (Crescent Blade Wave, Tempest Whirlwind, Skybreaker Slam, Starfall Meteor) | Q / W / E / R (also 1–4) | 1 / 2 / 3 / 4 | 🌙 🌪️ ☄️ 🌠 |
+| Skill tree | T or Tab | T or Tab | 🌟 button |
+| World map & fast travel | M | M | tap minimap |
+| Exploration journal | B | B | 📖 button |
+| Close modal | Escape | Escape | ✕ button |
+| Sound / BGM toggle | 🔊 button | 🔊 button | 🔊 button |
+
+## Features
+
+- **Open world ~42× larger** (radius 84 → 545, ~933,000 m²): the central island sits in a moat with seven causeways leading to seven themed biomes
+  - **Frostpeak Snowfield Ruins** — falling snow, glacier pillars, frozen colonnade arena; frost wolves, frozen guardians; boss **Frost Colossus Ragnir**
+  - **Ashfall Volcano · Obsidian Canyon** — glowing lava rivers and pools, obsidian spires, ember/ash weather; lava golems, flame knights; boss **Ashen Lord Volkar**
+  - **Skyborne Floating Temple** — floating platforms linked by marble bridges, five updrafts, cloud sea; sky sentinels; boss **Storm Paladin Jen**
+  - **Abyssal Coral Trench** — glowing emerald/teal corals and kelp forests, giant clams with pearls, a sunken marble arcade bridge, a spinning kraken vortex arena; deep-sea warriors and fishmen; boss **Abyssal Kraken Abyssos**
+  - **Golden Desert · Pyramids** — sand dunes with crest shading, a palm oasis, a stepped temple causeway guarded by sphinx statues and braziers, three stepped pyramids, a sand ravine to dash across, a floating sun disc; mummies and scarab guardians; boss **Sun Lord Rahor**
+  - **Luminescent Mushroom Forest** — giant glowing mushrooms, a crystal pond, lantern posts and an old-tree altar; spore sprites and mushroom golems; boss **Ancient Forest King Sylvanus**
+  - **Ancient Clocktower Ruins** — a brass gear gate, a broken clock bridge you cross over spinning cog tiles, steam pipes and vents, a giant clock-face floor with roman numerals and moving hands, a clocktower with four faces; gear golems and clockwork knights; boss **Automaton Lord Chronius**
+- **Progressive mobility (ability gating)** — start with walking and a single jump only; earn **Dash**, **Glider**, and **Double Jump** in order through the first stele / Lighthouse Citadel elite, the Frost or Desert boss, and the wind skill tree or Sky boss; exploration hints appear near places you cannot reach yet
+- **Air attack** — attack in mid-air for a dedicated airborne slash with a brief hover and forward drift; chains smoothly from jump and hits ground or airborne enemies
+- **Growth-oriented balance** — start with 5 hearts, modest attack, and 0 SP; grow via level-ups (+2 max HP, +5% attack), skill tree, and boss rewards; active skills 1–3 are unlocked from the skill tree, and active skill 4 (**Starfall Meteor**) is the blade tree's capstone
+- **Performance**: terrain is split into 736 vertex-coloured chunks and all trees, grass, flowers, rocks, corals, kelp, mushrooms, cacti, and static gears are instanced (`InstancedMesh`); distant chunks, prop groups, biome groups, and enemies are culled by distance
+- **World map (M / minimap)** — local radar minimap plus a full world map showing all seven biome regions, causeways, springs, steles, updrafts, warp stones (gold when unlocked), all eight bosses, and your position; tap any unlocked warp stone to fast-travel
+- **Warp stones** — one per biome hub; interact up close to unlock (+1 SP), then warp instantly from the map
+- **Ancient steles, springs & treasure chests** — thirteen lore steles (+1 SP each), recovery springs, ornate pots, golden ancient chests, and high-ledge / giant-mushroom bonus chests placed across every biome
+- **SP & three-branch skill tree (K)** — earn SP from kills, chests, steles, warp stones, named enemies and bosses
+  - **Blade**: attack +15%, range/riposte +18%/+30%, unlocks **Crescent Blade Wave** [1], **Full Moon** (3-way crescents + explosion), **Starfall Meteor** [4]
+  - **Ward**: wider perfect-parry window & cheaper guard, **reflect shockwave**, lifesteal up, **Guardian's Wrath** (longer stun, stun damage +25%, +100% reflect)
+  - **Wind**: +8 max HP & +25 stamina, glider speed/lift up & stamina cost down, stronger/faster heal, **Tempest Heart** (unlocks Whirlwind [2] & Skybreaker [3], −25% active cooldowns), **Double Jump**
+- **Eight bosses** with distinct colours, orb patterns, stats, and arena rules (boss resets if you leave the arena); first kill shows a victory overlay with boss progress N/8 and grants SP, max HP and attack bonuses
+- **Theme BGM** — a violin-led soundtrack: the original Wind Island violin theme plus seven biome tracks (frost, volcano, sky, coral, desert, mushroom, clock), cross-faded automatically when you enter a biome or warp, linked to the sound toggle
+- **Two switchable keyboard presets (v10)** — Hollow Knight style (default: arrows + Z/X/C/V + A/S/D + Q/W/E/R) or Standard WASD (WASD + Space/J/Z/K/L/F/Shift/U/H/R/E + 1–4), saved in `localStorage` and selectable on the title screen or the in-game ⌨️ HUD button, with every key hint and label synced live
+- Toon-shaded WebGL world, shield guard & perfect parry, riposte finisher, knockback, lifesteal & heal, attack telegraphs, hit-stop, camera shake, zone banners, keyboard and touch controls (touch layout with zero overlap)
+
+## Tech Stack
+
+- JavaScript (vanilla, no framework, no bundler)
+- [Three.js](https://threejs.org/) r147, bundled locally as `three.min.js`
+- HTML5 Canvas and WebGL, HTML5 Audio for BGM
+
+## Project Structure
+
+- `index.html` — page layout, HUD, modals (world map, skill tree), and UI overlays
+- `game.js` — game logic and rendering
+- `WORLD_DESIGN.md` — v5 world layout, biome routes, and mobility-unlock map
+- `three.min.js` — Three.js r147 library
+- `town-violin-theme.mp3` — Wind Island main theme (violin)
+- `bgm-frost.mp3`, `bgm-volcano.mp3`, `bgm-sky.mp3`, `bgm-coral.mp3`, `bgm-desert.mp3`, `bgm-mushroom.mp3`, `bgm-clock.mp3` — per-biome violin-led themes
+
+## License
+
+MIT — see [LICENSE](LICENSE).
+
+Three.js is distributed under the MIT License (Copyright © 2010–2022 Three.js Authors).
