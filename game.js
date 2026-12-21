@@ -39,17 +39,19 @@ const state = {
 };
 const stats = { parries: 0, streak: 0, bestStreak: 0, counters: 0, guards: 0, reflects: 0, lastParryT: -99, ripostes: 0, riposteChances: 0, heals: 0, lifesteal: 0, healed: 0, springs: 0, kills: 0, clashes: 0, airParries: 0, airClashes: 0 };
 
-/* ------------------------------ v4: progression, SP & skill tree ------------------------------ */
+/* ------------------------------ v12: progression (Hollow-Knight style slow growth), wind crystals & skill tree ------------------------------ */
 const SAVE_KEYS = ['aurelia_v4_meta', 'aurelia_v4_skills', 'aurelia_v4_warps', 'aurelia_v4_steles', 'aurelia_v4_chests', 'aurelia_v4_bosses', 'aurelia_v4_named'];
 const JOURNAL_KEY = 'aurelia_v6_journal';
-const SAVE_VERSION = 6;
+const SAVE_VERSION = 12;
+/* v12: 레벨/경험치 시스템 완전 제거 — 레벨·XP·SP 필드는 없다.
+   유일한 성장 경로: ① 보스 처치 유물 각성 ② 탐험 중 찾는 태고의 결정·성소 상자 ③ 바람의 결정(shards)을 묵직하게 모아 천천히 여는 스킬·검 연마 */
 function freshProgress() {
   return {
-    sp: 0, totalSp: 0, xp: 0, level: 1, maxHpBonus: 0, atkBonus: 0,
+    shards: 0, totalShards: 0, maxHpBonus: 0, atkBonus: 0, swordLv: 0,
     skills: {}, warps: { meadow: true }, steles: {}, chests: {}, bosses: {}, named: {},
     abilities: { dash: false, glider: false, doubleJump: false },
     sealTier: 0, relics: {}, dchests: {}, crystals: {}, crystalCount: 0,
-    seenPrologue: false, bronBuff: false, endingShown: false, journal: {}
+    seenPrologue: false, endingShown: false, journal: {}
   };
 }
 const progress = freshProgress();
@@ -80,13 +82,13 @@ function relicOwned(id) {
     const raw = localStorage.getItem(SAVE_KEYS[0]);
     const meta = raw ? JSON.parse(raw) : null;
     if (!meta || meta.v !== SAVE_VERSION) {
-      /* v6: v4/v5 세이브(버전 키 없음)는 폐기하고 바람의 마을 Lv.1 깨끗한 v6 상태로 시작한다 */
-      if (raw !== null) { SAVE_KEYS.forEach(function (k) { try { localStorage.removeItem(k); } catch (e) {} }); }
+      /* v12: 이전 세이브(레벨·XP·SP·구 코스트 체계)는 폐기하고 바람의 마을에서 깨끗한 v12 상태로 시작한다 */
+      if (raw !== null) { SAVE_KEYS.forEach(function (k) { try { localStorage.removeItem(k); } catch (e) {} }); try { localStorage.removeItem(JOURNAL_KEY); } catch (e) {} }
       try { localStorage.setItem(SAVE_KEYS[0], JSON.stringify({ v: SAVE_VERSION })); } catch (e) {}
       return;
     }
     function rd(k) { const v = localStorage.getItem(k); return v ? JSON.parse(v) : null; }
-    progress.sp = meta.sp | 0; progress.totalSp = meta.totalSp | 0; progress.xp = meta.xp | 0; progress.level = meta.level || 1;
+    progress.shards = meta.shards | 0; progress.totalShards = meta.totalShards | 0; progress.swordLv = meta.swordLv | 0;
     progress.maxHpBonus = meta.maxHpBonus | 0; progress.atkBonus = meta.atkBonus || 0;
     progress.skills = rd(SAVE_KEYS[1]) || {};
     progress.warps = Object.assign({ meadow: true }, rd(SAVE_KEYS[2]) || {});
@@ -97,7 +99,7 @@ function relicOwned(id) {
     progress.abilities = Object.assign({ dash: false, glider: false, doubleJump: false }, meta.abilities || {});
     progress.sealTier = meta.sealTier | 0; progress.relics = meta.relics || {}; progress.dchests = meta.dchests || {};
     progress.crystals = meta.crystals || {}; progress.crystalCount = meta.crystalCount | 0;
-    progress.seenPrologue = !!meta.seenPrologue; progress.bronBuff = !!meta.bronBuff; progress.endingShown = !!meta.endingShown;
+    progress.seenPrologue = !!meta.seenPrologue; progress.endingShown = !!meta.endingShown;
     try { const jr = localStorage.getItem(JOURNAL_KEY); progress.journal = jr ? JSON.parse(jr) : {}; } catch (e) { progress.journal = {}; }
     /* mid-run v6 세이브 보정: 보스/정예 격파 기록에서 봉인 단계·유물을 되살린다 */
     function syn() { if (progress.bosses.arkas || progress.named['등대 성채의 정예 기사 · 발드란']) { progress.sealTier = Math.max(progress.sealTier, 1); if (progress.bosses.arkas) progress.relics.arkas = true; } if (progress.bosses.frost || progress.bosses.kraken) { progress.sealTier = Math.max(progress.sealTier, 2); } if (progress.bosses.lava || progress.bosses.sunlord || progress.bosses.forestking) progress.sealTier = Math.max(progress.sealTier, 3); ['arkas','frost','lava','sky','kraken','sunlord','forestking','automaton'].forEach(function (k) { if (progress.bosses[k]) progress.relics[k] = true; }); }
@@ -110,11 +112,11 @@ function saveProgressSoon() {
   saveProgressT = setTimeout(function () {
     try {
       localStorage.setItem(SAVE_KEYS[0], JSON.stringify({
-        v: SAVE_VERSION, sp: progress.sp, totalSp: progress.totalSp, xp: progress.xp, level: progress.level,
+        v: SAVE_VERSION, shards: progress.shards, totalShards: progress.totalShards, swordLv: progress.swordLv,
         maxHpBonus: progress.maxHpBonus, atkBonus: progress.atkBonus, abilities: progress.abilities,
         sealTier: progress.sealTier, relics: progress.relics, dchests: progress.dchests,
         crystals: progress.crystals, crystalCount: progress.crystalCount,
-        seenPrologue: progress.seenPrologue, bronBuff: progress.bronBuff, endingShown: progress.endingShown
+        seenPrologue: progress.seenPrologue, endingShown: progress.endingShown
       }));
       localStorage.setItem(SAVE_KEYS[1], JSON.stringify(progress.skills));
       localStorage.setItem(SAVE_KEYS[2], JSON.stringify(progress.warps));
@@ -126,7 +128,7 @@ function saveProgressSoon() {
     } catch (e) {}
   }, 250);
 }
-/* v6: 새 게임(초기화) — localStorage 저장 전체 삭제 후 바람의 마을 Lv.1로 재시작 */
+/* v12: 새 게임(초기화) — localStorage 저장 전체 삭제 후 바람의 마을에서 재시작 */
 function resetGameProgress() {
   try { SAVE_KEYS.forEach(function (k) { localStorage.removeItem(k); }); } catch (e) {}
   try { Object.keys(localStorage).forEach(function (k) { if (k.indexOf('aurelia_') === 0) localStorage.removeItem(k); }); } catch (e) {}
@@ -135,24 +137,24 @@ function resetGameProgress() {
 }
 const SKILL_TREES = [
   { id: 'blade', name: '검술', icon: '⚔️', nodes: [
-    { id: 'b1', name: '예리한 칼날', icon: '🗡️', desc: '공격력 +15%', cost: 1 },
-    { id: 'b2', name: '광폭한 베기', icon: '🌀', desc: '공격 사거리 +18% · 반격 일섬 피해 +30%', cost: 1, req: 'b1' },
-    { id: 'b3', name: '초승달 검기 [액티브]', icon: '🌙', desc: '[{skill1Long}] 거대한 초승달 검기를 날려 관통 (26 피해). 스킬 트리 투자만큼 검기가 커지고 화려해짐', cost: 1, req: 'b2' },
-    { id: 'b4', name: '만월의 검기', icon: '🌕', desc: '초승달 검기 3갈래 발사 + 적중 시 폭발 · 검기 피해 +45%', cost: 2, req: 'b3' },
-    { id: 'b5', name: '성광 메테오 [액티브]', icon: '🌠', desc: '[{skill4Long}] 하늘에서 성광 운석을 소환해 광역 폭발 (52 피해 · 기절). 검술 투자만큼 위력과 폭발 범위 증가', cost: 2, req: 'b4' }
+    { id: 'b1', name: '예리한 칼날', icon: '🗡️', desc: '공격력 +15%', cost: 12 },
+    { id: 'b2', name: '광폭한 베기', icon: '🌀', desc: '공격 사거리 +18% · 반격 일섬 피해 +30% · 공격 속도 소폭 상승', cost: 20, req: 'b1' },
+    { id: 'b3', name: '초승달 검기 [액티브]', icon: '🌙', desc: '[{skill1Long}] 거대한 초승달 검기를 날려 관통 (26 피해). 스킬 트리 투자만큼 검기가 커지고 화려해짐', cost: 32, req: 'b2' },
+    { id: 'b4', name: '만월의 검기', icon: '🌕', desc: '초승달 검기 3갈래 발사 + 적중 시 폭발 · 검기 피해 +45% · 공격 속도 상승', cost: 48, req: 'b3' },
+    { id: 'b5', name: '성광 메테오 [액티브]', icon: '🌠', desc: '[{skill4Long}] 하늘에서 성광 운석을 소환해 광역 폭발 (52 피해 · 기절). 검술 투자만큼 위력과 폭발 범위 증가', cost: 64, req: 'b4' }
   ] },
   { id: 'ward', name: '방어·클래시', icon: '🗡️', nodes: [
-    { id: 'p1', name: '굳건한 검격', icon: '⚔️', desc: '검으로 막기({guard}) 스태미나 소모 -25% · 막기 무피해 판정 +0.10초 · ⚔️ 칼로 막기 성공 시 마나 +4 · ⚔️ 칼날 클래시 성공 시 마나 +8 (기본은 둘 다 보상 없음 — p1부터 마나 회수 개방)', cost: 1 },
-    { id: 'p2', name: '칼날 클래시 [진화]', icon: '⚔️', desc: '칼날 클래시 적 경직 +0.25초 · 반사 피해 +50% · ✈️ 공중 패링 보강: 공중 방어({guard})·칼날 클래시({attack}) 성공 시 짧은 히트스톱 + 체공 + 소폭 재도약(vy 6.5 · 이중 도약 리셋) — 공중 방어·점프 패링 자체는 처음부터 가능', cost: 1, req: 'p1' },
-    { id: 'p3', name: '반사 충격파', icon: '💫', desc: '칼날 클래시 성공 시 주변 황금 충격파 발동 · 투사체 반사 피해 +100%', cost: 1, req: 'p2' },
-    { id: 'p4', name: '수호자의 분노', icon: '⚡', desc: '칼날 클래시 경직 +0.35초 · 적 처치 흡혈 +1 → +2 HP · 스턴된 적에게 주는 피해 +25% · 반사 피해 +50% · 액티브 스킬 스턴 +0.8초', cost: 2, req: 'p3' }
+    { id: 'p1', name: '굳건한 검격', icon: '⚔️', desc: '검으로 막기({guard}) 스태미나 소모 -25% · 막기 무피해 판정 +0.10초 · ⚔️ 칼로 막기 성공 시 마나 +4 · ⚔️ 칼날 클래시 성공 시 마나 +8 (기본은 둘 다 보상 없음 — p1부터 마나 회수 개방)', cost: 12 },
+    { id: 'p2', name: '칼날 클래시 [진화]', icon: '⚔️', desc: '칼날 클래시 적 경직 +0.06초 · 반사 피해 +50% · ✈️ 공중 패링 보강: 공중 방어({guard})·칼날 클래시({attack}) 성공 시 짧은 히트스톱 + 체공 + 소폭 재도약(vy 6.5 · 이중 도약 리셋) — 공중 방어·점프 패링 자체는 처음부터 가능', cost: 20, req: 'p1' },
+    { id: 'p3', name: '반사 충격파', icon: '💫', desc: '칼날 클래시 성공 시 주변 황금 충격파 발동 · 투사체 반사 피해 +100%', cost: 32, req: 'p2' },
+    { id: 'p4', name: '수호자의 분노', icon: '⚡', desc: '칼날 클래시 경직 +0.08초 · 적 처치 흡혈 +1 → +2 HP · 스턴된 적에게 주는 피해 +25% · 반사 피해 +50% · 액티브 스킬 스턴 +0.8초', cost: 48, req: 'p3' }
   ] },
   { id: 'wind', name: '기동·생존', icon: '🌬️', nodes: [
-    { id: 'm1', name: '바람의 체력', icon: '❤️', desc: '최대 체력 +8 · 최대 스태미나 +25', cost: 1 },
-    { id: 'm2', name: '활공의 달인', icon: '🪶', desc: '글라이더 활공 속도 +35% · 상승 기류 상승력 +50% · 활공 스태미나 소모 -50%', cost: 1, req: 'm1' },
-    { id: 'm3', name: '치유의 숨결', icon: '💚', desc: '힐 회복량 +8 · 힐 쿨다운 -45% · 마나 소모 -10', cost: 1, req: 'm2' },
-    { id: 'm4', name: '폭풍의 심장 [액티브]', icon: '🌪️', desc: '[{skill2Long}] 폭풍 회전 참격 · [{skill3Long}] 천공 낙하 강타 해금 · 스태미나 최대치 +10 · 액티브 쿨다운 -15% · 유성 낙하·비거 점프 시 충격파', cost: 2, req: 'm3' },
-    { id: 'm5', name: '이중 도약 [기동]', icon: '✨', desc: '공중에서 한 번 더 도약 (2단 점프) · 피라미드 상층 제단 · 시계탑 발코니 같은 높은 곳에 도달', cost: 2, req: 'm4' }
+    { id: 'm1', name: '바람의 체력', icon: '❤️', desc: '최대 체력 +8 · 최대 스태미나 +25', cost: 12 },
+    { id: 'm2', name: '활공의 달인', icon: '🪶', desc: '글라이더 활공 속도 +35% · 상승 기류 상승력 +50% · 활공 스태미나 소모 -50%', cost: 20, req: 'm1' },
+    { id: 'm3', name: '치유의 숨결', icon: '💚', desc: '힐 회복량 +8 · 힐 쿨다운 -45% · 마나 소모 -10', cost: 32, req: 'm2' },
+    { id: 'm4', name: '폭풍의 심장 [액티브]', icon: '🌪️', desc: '[{skill2Long}] 폭풍 회전 참격 · [{skill3Long}] 천공 낙하 강타 해금 · 스태미나 최대치 +10 · 액티브 쿨다운 -15% · 공격 속도 소폭 상승 · 유성 낙하·비거 점프 시 충격파', cost: 48, req: 'm3' },
+    { id: 'm5', name: '이중 도약 [기동]', icon: '✨', desc: '공중에서 한 번 더 도약 (2단 점프) · 피라미드 상층 제단 · 시계탑 발코니 같은 높은 곳에 도달', cost: 64, req: 'm4' }
   ] }
 ];
 const SKILL_NODES = {};
@@ -160,7 +162,7 @@ SKILL_TREES.forEach(function (t) { t.nodes.forEach(function (n) { n.tree = t.id;
 const SK = {
   atkMult: 1, rangeMult: 1, riposteMult: 1, parryWindow: 0.26, guardCostMult: 1, parryShock: false, clashShock: false,
   reflectMult: 1, stunBonus: 0, stunDmgMult: 1, lifestealRiposte: 2, lifestealKill: 1,
-  parryManaGain: 0, guardManaGain: 0, clashManaGain: 0, clashStagger: 0.45, riposteUnlocked: false, airParry: false,
+  parryManaGain: 0, guardManaGain: 0, clashManaGain: 0, clashStagger: 0.22, riposteUnlocked: false, airParry: false,
   healAmt: 10, healCd: 0.9, healCost: 35, glideSpeed: 11, glideLift: 1, glideStamina: 1,
   waveUnlocked: false, waveTriple: false, waveMult: 1, whirlUnlocked: false, slamUnlocked: false, starUnlocked: false, activeCdMult: 1,
   bladePts: 0, wardPts: 0, windPts: 0
@@ -172,23 +174,20 @@ function treePointsOf(treeId) {
   progress.skills && Object.keys(progress.skills).forEach(function (k) { if (progress.skills[k] && SKILL_NODES[k] && SKILL_NODES[k].tree === treeId) n += SKILL_NODES[k].cost; });
   return n;
 }
-/* v11: 전투 연출 성장 단계(0~3) — 검술·방어·기동 스킬 트리 투자 + 보스 유물 + 레벨에 따라
+/* v12: 전투 연출 성장 단계(0~3) — 레벨/XP 없음. 해금된 유물·각성 수와 해금한 스킬 수·투자량만으로 천천히 0→1→2→3 오른다.
    검 궤적 · 클래시 불꽃 스파크 · 가드 패링 충격파가 단계적으로 커지고 화려해진다. 0 = 기본(절제된 담백한 연출). */
 function combatUpgradeLevel() {
-  let s = 0;
-  s += Math.min(3, treePointsOf('blade')) * 1.0;
-  s += Math.min(3, treePointsOf('ward')) * 1.2;
-  s += Math.min(2, treePointsOf('wind')) * 0.4;
   let relics = 0;
-  if (progress.relics) Object.keys(progress.relics).forEach(function (k) { if (progress.relics[k] && RELIC_MAP[k] && RELIC_MAP[k].kind === 'relic') relics++; });
-  s += Math.min(3, relics) * 1.0;
-  s += Math.max(0, (progress.level || 1) - 1) * 0.15;
-  return s >= 6 ? 3 : s >= 3 ? 2 : s >= 0.9 ? 1 : 0;
+  RELICS.forEach(function (r) { if (relicOwned(r.id)) relics++; });
+  let skills = 0, invest = 0;
+  SKILL_TREES.forEach(function (t) { t.nodes.forEach(function (n) { if (hasSkill(n.id)) { skills++; invest += n.cost; } }); });
+  const s = Math.min(4, relics) * 1.0 + Math.min(6, skills) * 0.45 + Math.min(2, invest / 90);
+  return s >= 5.6 ? 3 : s >= 3.2 ? 2 : s >= 1.4 ? 1 : 0;
 }
 function recalcStats(noHeal) {
   SK.bladePts = treePointsOf('blade'); SK.wardPts = treePointsOf('ward'); SK.windPts = treePointsOf('wind');
-  /* v5 growth curve: skill + boss rewards + 5% per level */
-  SK.atkMult = (1 + (hasSkill('b1') ? 0.15 : 0) + (progress.atkBonus || 0)) * (1 + (progress.level - 1) * 0.05);
+  /* v12 growth: skill + boss relic rewards + blacksmith sword sharpening (no level/XP) */
+  SK.atkMult = 1 + (hasSkill('b1') ? 0.15 : 0) + (progress.atkBonus || 0) + (progress.swordLv || 0) * 0.06;
   SK.rangeMult = 1 + (hasSkill('b2') ? 0.18 : 0);
   SK.riposteMult = 1 + (hasSkill('b2') ? 0.30 : 0);
   /* v9 성장형 보상: 기본은 순수 방어/맞받아치기(보상 없음)
@@ -203,7 +202,7 @@ function recalcStats(noHeal) {
   SK.airParry = hasSkill('p2') || hasSkill('p3') || hasSkill('p4') || !!progress.abilities.doubleJump || !!progress.relics.arkas || !!progress.relics.kraken || !!progress.relics.sky;
   SK.parryShock = false;                                   /* v9: 전용 방어에는 충격파 없음 */
   SK.clashShock = hasSkill('p3');                          /* p3: 칼날 클래시 성공 시 황금 충격파 */
-  SK.clashStagger = 0.45 + (hasSkill('p2') ? 0.25 : 0) + (hasSkill('p4') ? 0.35 : 0);
+  SK.clashStagger = 0.22 + (hasSkill('p2') ? 0.06 : 0) + (hasSkill('p4') ? 0.08 : 0);
   SK.reflectMult = 1 + (hasSkill('p2') ? 0.5 : 0) + (hasSkill('p3') ? 1.0 : 0) + (hasSkill('p4') ? 0.5 : 0);
   SK.stunBonus = hasSkill('p4') ? 0.8 : 0;
   SK.stunDmgMult = hasSkill('p4') ? 1.25 : 1;
@@ -228,11 +227,12 @@ function recalcStats(noHeal) {
   if (typeof refreshHeartsDom === 'function') refreshHeartsDom();
   if (typeof refreshSPHud === 'function') refreshSPHud();
 }
-function grantSP(n, pos, label) {
-  progress.sp += n; progress.totalSp += n;
+/* v12: 바람의 결정(shards) — 스킬 해금·검 연마의 유일한 화폐. 잡몹은 소량(1~2)만 떨어뜨린다(할로우 나이트의 Geo처럼) */
+function grantCrystal(n, pos, label) {
+  progress.shards += n; progress.totalShards += n;
   saveProgressSoon(); refreshSPHud();
   const at = pos ? new THREE.Vector3(pos.x, (pos.y || 0) + 2.4, pos.z) : new THREE.Vector3(P.pos.x, P.pos.y + 2.4, P.pos.z);
-  popup('SP +' + n + (label ? ' · ' + label : ''), at, 'sp');
+  popup('💎 바람의 결정 +' + n + (label ? ' · ' + label : ''), at, 'sp');
   spawnBurst(new THREE.Vector3(at.x, at.y - 1.1, at.z), 0xffe27a, 10, 3.0, { grav: -1, size: 1.2 });
   sfx('sp'); burstSPBadge();
 }
@@ -242,19 +242,7 @@ function grantMaxHp(n, label) {
   popup(label || ('최대 체력 +' + n), new THREE.Vector3(P.pos.x, P.pos.y + 2.8, P.pos.z), 'heal');
   spawnFxRing(new THREE.Vector3(P.pos.x, P.pos.y, P.pos.z), { color: 0xff7d95, r0: 0.4, r1: 3.0, dur: 0.45, yOff: 0.1, opacity: 0.9 });
   spawnBurst(new THREE.Vector3(P.pos.x, P.pos.y + 1.2, P.pos.z), 0xff8fa8, 18, 5, { grav: -1, size: 1.4 });
-  flashHeal(); sfx('levelup');
-}
-function xpNeeded(lv) { return 50 + (lv - 1) * 45; }
-function grantXp(n) {
-  progress.xp += n;
-  let leveled = false;
-  while (progress.xp >= xpNeeded(progress.level)) {
-    progress.xp -= xpNeeded(progress.level); progress.level++;
-    progress.maxHpBonus = (progress.maxHpBonus || 0) + 2;
-    leveled = true;
-  }
-  if (leveled) { recalcStats(); P.hp = Math.min(P.maxHp, P.hp + 6); saveProgressSoon(); refreshHeartsDom(); updateHearts(); popup('Lv UP! Lv ' + progress.level + ' · 최대 체력 +2 · 공격력 +5%', new THREE.Vector3(P.pos.x, P.pos.y + 3.1, P.pos.z), 'heal'); flashHeal(); sfx('levelup'); }
-  saveProgressSoon();
+  flashHeal(); sfx('bless');
 }
 
 
@@ -5653,7 +5641,7 @@ function sfx(name) {
     case 'sp': tone(880, 880, 0.1, 0.13, 'triangle'); tone(1175, 1175, 0.12, 0.12, 'triangle', 0.06); tone(1568, 1568, 0.2, 0.12, 'sine', 0.12); break;
     case 'open': tone(640, 880, 0.08, 0.08, 'triangle'); break;
     case 'unlock': [523, 784, 1047, 1568].forEach(function (f, i) { tone(f, f, 0.18, 0.13, 'triangle', i * 0.07); }); noiseHit(0.3, 0.08, 2000, 5000, 'bandpass', 0.7); break;
-    case 'levelup': [523, 659, 784, 1047, 1319, 1568].forEach(function (f, i) { tone(f, f, 0.2, 0.13, 'triangle', i * 0.07); }); break;
+    case 'bless': [523, 659, 784, 1047, 1319, 1568].forEach(function (f, i) { tone(f, f, 0.2, 0.13, 'triangle', i * 0.07); }); break;
     case 'warp': tone(260, 1200, 0.42, 0.16, 'sine'); noiseHit(0.5, 0.2, 600, 3200, 'bandpass', 0.6); [659, 880, 1319].forEach(function (f, i) { tone(f, f, 0.24, 0.12, 'triangle', 0.28 + i * 0.07); }); break;
     case 'bladewave': noiseHit(0.35, 0.28, 3200, 4200, 'bandpass', 1.0); tone(360, 980, 0.22, 0.16, 'sawtooth'); tone(1400, 2200, 0.2, 0.08, 'triangle', 0.03); break;
     case 'wavecut': tone(980, 420, 0.14, 0.2, 'triangle'); noiseHit(0.14, 0.2, 2600, 600, 'bandpass', 1.0); tone(120, 60, 0.16, 0.2, 'sine'); break;
@@ -5723,7 +5711,7 @@ const BOSS_LORE = {
    ============================================================ */
 const HERO_LORE = {
   id: 'hero', icon: '⚔️', title: '기억 잃은 여행자 — 봉인의 계승자', sub: '주인공',
-  text: '폭풍이 몰아치던 밤, 바람의 마을 해안에 떠밀려온 여행자. 남은 기억은 하나도 없지만, 손에 쥔 옛 문양의 검만은 은은하게 빛난다.\n그것은 몰락한 아우렐리아 성기사단의 마지막 후계자이자, 여덟 성소의 봉인을 이어받은 계승자의 증표. 검은 침식에 잠든 수호자들을 다시 깨워, 섬에 빛을 돌려놓아야 한다.\n\n✦ 전투의 가르침 — 땅을 따라 낮게 퍼지는 충격파는 점프({jump})로 넘어간다. 검으로 막기({guard} / ⚔️)는 검을 몸 앞에 대각선으로 세워 적 공격 1회를 피해 없이 막아내는 순수 가드(길게 누르면 피해 65% 경감). 공격({attack} / ⚔️)을 적 공격에 정면으로 맞부딪치면 「칼날 클래시」 — 적 공격을 한 번 깔끔하게 씹어내고 적을 짧게 경직시킨다. 방어·클래시는 지상은 물론 점프 중 공중에서도 그대로 쓸 수 있다(공중 방어·점프 패링). 스킬 트리 방어·클래시 p2 이상 또는 후반 기동·수호 유물(이중 도약 ✨ · 별빛의 맹세 🌟 · 심해의 가호 🌊 · 폭풍의 가호 🌩️)을 얻으면 공중 방어·클래시 성공 시 짧은 히트스톱 + 체공 + 소폭 재도약(vy 6.5 · 이중 도약 리셋) 보너스가 붙는다.'
+  text: '폭풍이 몰아치던 밤, 바람의 마을 해안에 떠밀려온 여행자. 남은 기억은 하나도 없지만, 손에 쥔 옛 문양의 검만은 은은하게 빛난다.\n그것은 몰락한 아우렐리아 성기사단의 마지막 후계자이자, 여덟 성소의 봉인을 이어받은 계승자의 증표. 검은 침식에 잠든 수호자들을 다시 깨워, 섬에 빛을 돌려놓아야 한다.\n\n✦ 전투의 가르침 — 땅을 따라 낮게 퍼지는 충격파는 점프({jump})로 넘어간다. 검으로 막기({guard} / ⚔️)는 검을 몸 앞에 대각선으로 세워 적 공격 1회를 피해 없이 막아내는 순수 가드(길게 누르면 피해 65% 경감). 공격({attack} / ⚔️)을 칼을 휘두르는 초반 순간(약 0.1초)에 적 공격과 정면으로 맞부딪치면 「칼날 클래시」 — 적 공격을 한 번 깔끔하게 씹어내고 적을 짧게 경직시킨다(보스는 아주 짧게 튕겨낼 뿐, 연달아 쓰면 0.8초 쿨다운). 공격은 한 번 치면 후딜이 끝나기 전까지 다음 입력을 받지 않는 묵직한 한 방이다. 방어·클래시는 지상은 물론 점프 중 공중에서도 그대로 쓸 수 있다(공중 방어·점프 패링). 스킬 트리 방어·클래시 p2 이상 또는 후반 기동·수호 유물(이중 도약 ✨ · 별빛의 맹세 🌟 · 심해의 가호 🌊 · 폭풍의 가호 🌩️)을 얻으면 공중 방어·클래시 성공 시 짧은 히트스톱 + 체공 + 소폭 재도약(vy 6.5 · 이중 도약 리셋) 보너스가 붙는다.'
 };
 const NPC_LORE = {
   aldric: { icon: '🛡️', title: '촌장 알드릭', sub: '옛 성기사단 부관', text: '아우렐리아 성기사단의 부관이었던 노장. 몰락의 밤, 동료들을 지키기 위해 성소에 봉인할 수밖에 없었던 자다. 지금은 촌장으로 바람의 마을을 지키며, 후계자의 귀환을 조용히 기다려 왔다.' },
@@ -5879,7 +5867,7 @@ function renderRelicPanel() {
     const own = relicOwned(r.id);
     html += '<div class="relic ' + (own ? 'own' : 'lock') + '"><span class="rIcon">' + (own ? r.icon : '🔒') + '</span><div><b>' + r.icon + ' ' + r.name + '</b><small>' + fmtKeys(r.desc) + '</small><em>' + r.src + '</em></div></div>';
   });
-  html += '</div><div class="relicFoot">💎 바람의 결정 ' + (progress.crystalCount || 0) + ' / ' + CRYSTAL_DEFS.length + ' · 🏆 정화한 수호자 ' + Object.keys(progress.bosses).length + ' / 8</div>';
+  html += '</div><div class="relicFoot">💠 태고의 결정 ' + (progress.crystalCount || 0) + ' / ' + CRYSTAL_DEFS.length + ' · 💎 바람의 결정 ' + (progress.shards || 0) + ' · 🏆 정화한 수호자 ' + Object.keys(progress.bosses).length + ' / 8</div>';
   el.innerHTML = html;
 }
 function refreshRelicPanel() { if (!skillModal || skillModal.classList.contains('hidden')) return; renderRelicPanel(); }
@@ -5918,12 +5906,20 @@ function npcDialogData(npc) {
     return { text: '검은 침식이 여덟 수호자를 잠재웠네. 동료들을 다시 제 손으로 지키려면 성소를 정화해야 하네. ' + nextGoalText() };
   }
   if (npc.id === 'bron') {
-    if (!progress.bronBuff) {
-      progress.bronBuff = true; progress.atkBonus = (progress.atkBonus || 0) + 0.05; recalcStats(); saveProgressSoon(); sfx('unlock');
-      popup('⚔️ 공격력 +5% (검 연마)', P.pos.clone().add(new THREE.Vector3(0, 2.4, 0)), 'sp');
-      return { text: '여덟 수호자의 무기는 모두 내 손에서 벼려졌다네 — 저 아이들이 침식에 물들었다니. 자네 검에 불을 한 번 더 지폈어. (공격력 +5%) SP가 모이면 {skillTree}로 스킬 트리를 열어 보게.' };
+    /* v12: 검 연마 — 바람의 결정을 묵직하게 지불하고 공격력 +6% (최대 3회). 이제 레벨로는 강해지지 않는다 */
+    const costs = [25, 45, 70];
+    const lv = progress.swordLv || 0;
+    if (lv < costs.length) {
+      const cost = costs[lv];
+      if (progress.shards >= cost) {
+        progress.shards -= cost; progress.swordLv = lv + 1; recalcStats(); saveProgressSoon(); refreshSPHud(); sfx('unlock');
+        popup('⚔️ 검 연마 — 공격력 +6% (' + (lv + 1) + '/' + costs.length + ')', P.pos.clone().add(new THREE.Vector3(0, 2.4, 0)), 'sp');
+        const next = lv + 1 < costs.length ? ' 다음 벼림에는 바람의 결정 ' + costs[lv + 1] + '개가 더 필요하네.' : ' 이제 이 검은 다시 제 빛을 찾았어.';
+        return { text: '여덟 수호자의 무기는 모두 내 손에서 벼려졌다네 — 저 아이들이 침식에 물들었다니. 자네 검에 불을 한 번 더 지폈어. (공격력 +6%)' + next };
+      }
+      return { text: '검을 벼리려면 바람의 결정이 ' + (cost - progress.shards) + '개 더 필요하네. 지금은 ' + progress.shards + '개 — 몹을 쓰러뜨리거나 필드에 숨은 태고의 결정을 찾아 모아 오게.' };
     }
-    return { text: '무기는 좋아졌고, 스킬 트리({skillTree})도 들여다보게. 유물은 성소를 정화할수록 깨어나지. 라그니르의 빙창, 볼카르의 화검도 다시 제 빛을 찾게 도와주게.' };
+    return { text: '무기는 이미 최고로 벼려졌네. 스킬 트리({skillTree})도 들여다보게 — 바람의 결정은 묵직하게 모아야 하네. 유물은 성소를 정화할수록 깨어나지.' };
   }
   if (npc.id === 'ella') {
     if (P.hp < P.maxHp) { const g = healPlayer(P.maxHp - P.hp, {}); sfx('spring'); updateHearts(); return { text: '성소의 마지막 사제인 내가 지금 해 드릴 수 있는 건 이 물과 기도뿐이에요. 상처를 씻어 드릴게요. (' + Math.round(g) + ' HP 회복)' }; }
@@ -5964,11 +5960,11 @@ function collectCrystal(cr) {
   spawnFxRing(p, { color: 0x9ff2ff, r0: 0.3, r1: 2.6, dur: 0.35, yOff: 0.2, opacity: 0.9 });
   sfx('sp'); tone(1040, 1560, 0.16, 0.07, 'triangle');
   const gained = P.hp < P.maxHp ? healPlayer(2, {}) : 0;
-  popup('💎 바람의 결정 ' + progress.crystalCount + '/' + CRYSTAL_DEFS.length + (gained ? ' · HP +' + Math.round(gained) : ''), P.pos.clone().add(new THREE.Vector3(0, 2.5, 0)), 'sp');
-  if (progress.crystalCount % 3 === 0) grantSP(1, p, '바람의 결정');
+  popup('💠 태고의 결정 ' + progress.crystalCount + '/' + CRYSTAL_DEFS.length + (gained ? ' · HP +' + Math.round(gained) : ''), P.pos.clone().add(new THREE.Vector3(0, 2.5, 0)), 'sp');
+  grantCrystal(2, p, '태고의 결정');   /* v12: 탐험 중 찾는 결정은 성장의 축 — 바람의 결정 +2 */
   if (progress.crystalCount % 4 === 0) {
     progress.maxHpBonus = (progress.maxHpBonus || 0) + 2; recalcStats(); saveProgressSoon();
-    popup('💠 바람의 결정 4개 — 최대 체력 +2!', P.pos.clone().add(new THREE.Vector3(0, 2.9, 0)), 'heal');
+    popup('💠 태고의 결정 4개 — 최대 체력 +2!', P.pos.clone().add(new THREE.Vector3(0, 2.9, 0)), 'heal');
     spawnFxRing(new THREE.Vector3(P.pos.x, P.pos.y + 0.08, P.pos.z), { color: 0x9ff2ff, r0: 0.5, r1: 4.2, dur: 0.5, yOff: 0.12, opacity: 0.9 });
   }
   refreshRelicPanel(); updateGoalPill();
@@ -6042,7 +6038,7 @@ function showEnding(cfg) {
   const tEl = document.getElementById('endTime'), kEl = document.getElementById('endKills'), rEl = document.getElementById('endRelics'), pEl = document.getElementById('endParry');
   if (tEl) tEl.textContent = mm + ':' + ss;
   if (kEl) kEl.textContent = String(stats.kills || 0);
-  if (pEl) pEl.textContent = '방어 ' + stats.parries + '회 · 칼날 클래시 ' + (stats.clashes || 0) + '회 · 반격 ' + stats.counters + '회 · 바람의 결정 ' + (progress.crystalCount || 0) + '/' + CRYSTAL_DEFS.length;
+  if (pEl) pEl.textContent = '방어 ' + stats.parries + '회 · 칼날 클래시 ' + (stats.clashes || 0) + '회 · 반격 ' + stats.counters + '회 · 태고의 결정 ' + (progress.crystalCount || 0) + '/' + CRYSTAL_DEFS.length;
   if (rEl) rEl.innerHTML = owned.map(function (r) { return '<span class="endRelic">' + r.icon + ' ' + r.name + '</span>'; }).join('') || '<span class="endRelic">—</span>';
   el.classList.remove('hidden');
   sfx('win');
@@ -6102,10 +6098,10 @@ function updateHearts() {
 function isModalOpen() { return !skillModal.classList.contains('hidden') || !mapModal.classList.contains('hidden') || !!(journalModal && !journalModal.classList.contains('hidden')); }
 function refreshSPHud() {
   if (!spCountEl) return;
-  spCountEl.textContent = progress.sp;
-  spBadgeEl.classList.toggle('hasSp', progress.sp > 0);
+  spCountEl.textContent = progress.shards;
+  spBadgeEl.classList.toggle('hasSp', progress.shards > 0);
   let canAny = false;
-  SKILL_TREES.forEach(function (t) { t.nodes.forEach(function (n) { if (!hasSkill(n.id) && (!n.req || hasSkill(n.req)) && progress.sp >= n.cost) canAny = true; }); });
+  SKILL_TREES.forEach(function (t) { t.nodes.forEach(function (n) { if (!hasSkill(n.id) && (!n.req || hasSkill(n.req)) && progress.shards >= n.cost) canAny = true; }); });
   skillDotEl.classList.toggle('show', canAny);
   if (typeof refreshSkillDock === 'function') refreshSkillDock();
 }
@@ -6117,15 +6113,16 @@ function treeMaxOf(treeId) {
 }
 function renderSkillTree() {
   if (!skillTreesEl) return;
-  skillSpEl.textContent = progress.sp;
-  skillTotalsEl.innerHTML = '<span>모험가 Lv ' + progress.level + '</span><span>누적 SP ' + progress.totalSp + '</span><span>⚔️ 검술 ' + treePointsOf('blade') + '/' + treeMaxOf('blade') + '</span><span>⚔️ 수호 ' + treePointsOf('ward') + '/' + treeMaxOf('ward') + '</span><span>🌬️ 기동 ' + treePointsOf('wind') + '/' + treeMaxOf('wind') + '</span>';
+  skillSpEl.textContent = progress.shards;
+  const ownRel = RELICS.filter(function (r) { return relicOwned(r.id); }).length;
+  skillTotalsEl.innerHTML = '<span>💎 누적 바람의 결정 ' + (progress.totalShards || 0) + '</span><span>🏺 유물·각성 ' + ownRel + '/' + RELICS.length + '</span><span>⚔️ 검술 ' + treePointsOf('blade') + '/' + treeMaxOf('blade') + '</span><span>⚔️ 수호 ' + treePointsOf('ward') + '/' + treeMaxOf('ward') + '</span><span>🌬️ 기동 ' + treePointsOf('wind') + '/' + treeMaxOf('wind') + '</span>';
   let html = '';
   SKILL_TREES.forEach(function (tree) {
     html += '<div class="treeCol"><div class="treeHead">' + tree.icon + ' ' + tree.name + ' <small>' + treePointsOf(tree.id) + '/' + treeMaxOf(tree.id) + '</small></div>';
     tree.nodes.forEach(function (n) {
-      const owned = hasSkill(n.id), reqOk = !n.req || hasSkill(n.req), can = !owned && reqOk && progress.sp >= n.cost;
+      const owned = hasSkill(n.id), reqOk = !n.req || hasSkill(n.req), can = !owned && reqOk && progress.shards >= n.cost;
       const cls = owned ? 'owned' : can ? 'avail' : 'locked';
-      const costTxt = owned ? '획득 완료' : n.cost + ' SP' + (!reqOk ? ' · 선행 필요' : '');
+      const costTxt = owned ? '획득 완료' : '💎 ' + n.cost + (!reqOk ? ' · 선행 필요' : '');
       html += '<div class="node ' + cls + '" data-node="' + n.id + '"><div class="nTop"><span class="nIcon">' + n.icon + '</span><span class="nName">' + n.name + '</span></div><div class="nDesc">' + fmtKeys(n.desc) + '</div><span class="nCost">' + costTxt + '</span></div>';
     });
     html += '</div>';
@@ -6136,8 +6133,8 @@ function renderSkillTree() {
 }
 function tryBuySkill(id) {
   const node = SKILL_NODES[id]; if (!node) return false;
-  if (hasSkill(id) || (node.req && !hasSkill(node.req)) || progress.sp < node.cost) { sfx('deny'); return false; }
-  progress.sp -= node.cost; progress.skills[id] = 1;
+  if (hasSkill(id) || (node.req && !hasSkill(node.req)) || progress.shards < node.cost) { sfx('deny'); return false; }
+  progress.shards -= node.cost; progress.skills[id] = 1;
   recalcStats(); saveProgressSoon(); refreshSPHud(); renderSkillTree(); sfx('unlock');
   const el = skillTreesEl.querySelector('[data-node="' + id + '"]'); if (el) el.classList.add('pop');
   if (id === 'b3') showBanner('초승달 검기 해금!', '[{skill1Long}] 키로 거대한 초승달 검기를 날려보세요', 2.6);
@@ -6798,7 +6795,7 @@ const TITLE_LEGEND_TPL = '' +
   '<span>월드맵 <b>{map} / 🗺️</b></span>' +
   '<span>탐험 일지 <b>{journal} / 📖</b></span>' +
   '<span>가상 패드 <b>🎮 버튼</b></span>' +
-  '<span style="grid-column:1 / -1; justify-content:center; gap:6px; border-color:rgba(255,221,120,.55); background:rgba(255,214,90,.12);"><em style="font-style:normal; white-space:nowrap;">방어 · 클래시 진화</em><b style="white-space:nowrap;">p1 마나 회수 → p2 공중 패링 → p3 반사·충격파 → p4 분노</b><i style="font-style:normal; opacity:.85; font-size:11px; line-height:1.3;">기본은 ⚔️ 검으로 막기({guard})=공격 1회 무피해 가드 · ⚔️ 칼날 클래시({attack})=공격을 정면으로 맞받아쳐 무피해 + 짧은 경직 · 점프 중에도 공중 방어·패링 가능 · 워프 비석은 {interact}로 상호작용</i></span>' +
+  '<span style="grid-column:1 / -1; justify-content:center; gap:6px; border-color:rgba(255,221,120,.55); background:rgba(255,214,90,.12);"><em style="font-style:normal; white-space:nowrap;">방어 · 클래시 진화</em><b style="white-space:nowrap;">p1 마나 회수 → p2 공중 패링 → p3 반사·충격파 → p4 분노</b><i style="font-style:normal; opacity:.85; font-size:11px; line-height:1.3;">기본은 ⚔️ 검으로 막기({guard})=공격 1회 무피해 가드 · ⚔️ 칼날 클래시({attack})=휘두르는 초반 0.1초에 정면으로 맞받아쳐 무피해 + 짧은 경직(보스는 0.12초 튕김만 · 쿨다운 0.8초) · 공격은 묵직하게 한 방씩(기본 간격 0.44초~) · 점프 중에도 공중 방어·패링 가능 · 워프 비석은 {interact}로 상호작용</i></span>' +
   '<span style="grid-column:1 / -1; justify-content:center; gap:6px; border-color:rgba(150,230,255,.5); background:rgba(120,200,255,.1);"><em style="font-style:normal; white-space:nowrap;">각성</em><b style="white-space:nowrap;">⚡ 바람의 망토 → 🕊️ 창공의 날개 → ✨ 영혼의 이중 도약</b><i style="font-style:normal; opacity:.82; font-size:11px; line-height:1.3;">바람의 마을(안전 지대)에서 준비하고, 성채 정예 → 설산/산호 수호자 → 사막·버섯·화산 보스를 정화해 봉인을 풀어요</i></span>';
 function refreshKeyPresetUI() {
   const p = keyPreset(), L = p.labels;
@@ -7113,7 +7110,7 @@ const camRight = new THREE.Vector3(1, 0, -1).normalize();
 const P = {
   pos: new THREE.Vector3(SPAWN.x, 0, SPAWN.z), vel: new THREE.Vector3(), yaw: Math.PI, targetYaw: Math.PI,
   hp: 12, maxHp: 12, mana: 100, maxMana: 100, stamina: 100, maxStamina: 100,
-  state: 'move', stateT: 0, attackStep: 0, attackHitDone: false, attackQueued: false, comboStep: -1, comboReset: 0,
+  state: 'move', stateT: 0, attackStep: 0, attackHitDone: false, attackQueued: false, attackCd: 0, clashLockT: 0, comboStep: -1, comboReset: 0,
   rollDir: new THREE.Vector3(0, 0, -1), rollGhostT: 0, lunge: new THREE.Vector3(), invuln: 0, staminaDelay: 0,
   hurtKb: new THREE.Vector3(), inputDir: new THREE.Vector3(), radius: 0.42, castDone: false, swimT: 0,
   guardStart: -99, parryUsed: false, parryFlash: 0, parryStreak: 0, guardReleaseAt: 0, guardBrokenT: 0, guardAir: false, airHangT: 0,
@@ -7131,9 +7128,24 @@ P.pos.y = floorY(P.pos.x, P.pos.z);
 heroRoot.position.copy(P.pos);
 heroRoot.rotation.y = P.yaw;
 
-const ATTACK_DUR = [0.30, 0.30, 0.44];
-const ATTACK_HIT = [0.085, 0.085, 0.12];
-const ATTACK_DMG = [7, 7, 12];   /* v5: lowered early base (was 9/9/15) — grows via skills, bosses & level */
+/* v12: 묵직한 기본 공속(할로우 나이트 초반 느낌) — 해금한 전투 스킬·유물에 따라 단계적으로 빨라진다.
+   기본 공격 간격 = 지속(0.32/0.34/0.48) + 후딜(0.12) = 0.44~0.46s(1·2타), 3타 0.60s. 최대 강화 시 0.68배까지 단축. */
+const ATTACK_BASE_DUR = [0.32, 0.34, 0.48];
+const ATTACK_RECOVER = 0.12;
+const ATTACK_HIT = [0.10, 0.10, 0.14];
+function attackSpeedMult() {
+  let m = 1;
+  m -= combatUpgradeLevel() * 0.05;
+  if (hasSkill('b2')) m -= 0.05;
+  if (hasSkill('b4')) m -= 0.06;
+  if (hasSkill('m4')) m -= 0.04;
+  if (progress.relics && progress.relics.automaton) m -= 0.05;
+  return Math.max(0.68, m);
+}
+function attackDurOf(step) { return ATTACK_BASE_DUR[step] * attackSpeedMult(); }
+function attackRecoverOf() { return ATTACK_RECOVER * attackSpeedMult(); }
+const ATTACK_DUR = ATTACK_BASE_DUR;   /* v12: 호환용 별칭 — 실제 지속 시간은 attackDurOf(step) */
+const ATTACK_DMG = [7, 7, 12];   /* v5: lowered early base (was 9/9/15) — grows via skills, boss relics & sword sharpening */
 const ATTACK_KB = [13, 14, 21];
 const COUNTER_KB = 19;
 const ROLL_DUR = 0.42;
@@ -7193,6 +7205,7 @@ const airSlash = (function () {
   return { main: main, core: core };
 })();
 const AIR_DUR = 0.30, AIR_HIT = 0.07, AIR_DMG_MULT = 1.08, AIR_RANGE = 3.0, AIR_LUNGE = 6.8;
+function airDurOf() { return AIR_DUR * attackSpeedMult(); }
 function startAirAttack() {
   P.state = 'airattack'; P.stateT = 0; P.attackHitDone = false; P.attackQueued = false; P.attackStep = 0;
   P.gliding = false; P.guardReleaseAt = 0;
@@ -7348,9 +7361,10 @@ function startAttack(step) {
 }
 function doAttack() {
   if (!state.started || P.state === 'dead') return false;
+  if (P.attackCd > 0) return false;   /* v12: 후딜·쿨다운이 끝나기 전에는 다음 공격 입력을 받지 않는다 (지상·공중 모두) */
   if (!P.grounded) { if (P.state === 'move') return startAirAttack(); return false; }
   if (P.state === 'roll' || P.state === 'riposte' || P.state === 'heal' || P.state === 'whirl' || P.state === 'slam') return false;
-  if (P.state === 'attack') { if (P.stateT > 0.04) P.attackQueued = true; return false; }
+  if (P.state === 'attack' || P.state === 'airattack') return false;   /* v12: 입력 버퍼링·연속 콤보 남발 차단 — 한 방 한 방 끊어서 */
   if (P.state === 'cast' || P.state === 'hurt') return false;
   // (v9: 자동 반격 일섬은 비활성 — riposteReady는 항상 0. 경직된 적에게는 직접 후속타를 넣는다)
   if (P.riposteReady > 0 && P.riposteTarget && P.riposteTarget.alive) { startRiposte(); return true; }
@@ -7767,7 +7781,10 @@ function perfectParry(srcPos, dmg, kb, opts) {
 
 /* ------------------------------ v9: 칼날 클래시 (Hollow Knight 식 공격 맞받아치기) ------------------------------ */
 const CLASH_HITSTOP = 0.12;    /* 짧은 '챙!' 히트스톱 */
-const CLASH_LOCK = 0.22;       /* 한 번의 휘두르기에서 연속 클래시 방지 */
+const CLASH_LOCK = 0.8;        /* v12: 클래시 성공 직후 내부 쿨다운 0.8초 — X 연타로 연속 공격을 모두 무효화하는 꼼수 방지 */
+const CLASH_WINDOW = 0.10;     /* v12: 칼날 클래시 판정은 칼을 휘두르는 초반 핵심 프레임(약 0.10초)만 */
+const CLASH_AIR_WINDOW = 0.09;
+const CLASH_BOSS_STAGGER = 0.12;   /* v12: 보스는 튕김만 — 공격 1회를 겨우 튕겨내는 수준 */
 
 function spawnClashBurst(hitPos) {
   /* v9/v11: 칼날 클래시 — 백금/황금 십자 스파크(불꽃 스파크는 클래시 전용).
@@ -7801,9 +7818,10 @@ function spawnClashBurst(hitPos) {
 }
 
 function playerSlashActive() {
-  /* 칼날이 살아 있는 판정 창: 지상 공격(3연타) 또는 공중 베기 */
-  if (P.state === 'attack') return P.stateT <= ATTACK_DUR[P.attackStep] * 0.9;
-  if (P.state === 'airattack') return P.stateT <= AIR_DUR * 0.95;
+  /* v12: 칼날이 살아 있는 클래시 판정 창 — 휘두르는 초반 핵심 프레임만(0.10s 내외).
+     예전처럼 공격 모션 거의 전체(0.27~0.40s)를 덮지 않으므로 대층 휘둘러도 다 씹히지 않는다. */
+  if (P.state === 'attack') return P.stateT <= (P.attackStep === 2 ? CLASH_WINDOW + 0.01 : CLASH_WINDOW);
+  if (P.state === 'airattack') return P.stateT <= CLASH_AIR_WINDOW;
   return false;
 }
 
@@ -7821,17 +7839,17 @@ function clashReachOf(src) {
 }
 
 function enemySlashClashReady(e) {
-  /* 적 공격의 텔레그래프 막바지(또는 발생 직후) — 이때 칼을 맞부딪치면 칼날 클래시 */
+  /* 적 공격의 텔레그래프 막바지 — 이때 칼을 맞부딪치면 칼날 클래시. v12: 마지막 약 0.10초의 핵심 프레임으로 축소 */
   if (!e || !e.alive) return false;
   const k = e.kind;
-  if (k === 'slime') return e.dashState === 1 && e.dashT <= 0.22;        /* 돌진 텔레그래프 막바지 */
-  if (k === 'wolf') return e.state === 'windup' && e.stateT >= e.windupDur - 0.2;
-  if (k === 'guardian') return e.state === 'windup' && e.stateT >= e.windupDur - 0.18;
+  if (k === 'slime') return e.dashState === 1 && e.dashT <= 0.10;        /* 돌진 직전 막바지 */
+  if (k === 'wolf') return e.state === 'windup' && e.stateT >= e.windupDur - 0.10;
+  if (k === 'guardian') return e.state === 'windup' && e.stateT >= e.windupDur - 0.10;
   if (k === 'boss') {
-    if (e.state === 'sweep') return e.stateT >= 0.34 && e.stateT <= 0.72;
-    if (e.state === 'slam') return e.stateT >= 0.54 && e.stateT <= 0.85;
-    if (e.state === 'charge') return e.stateT >= 0.4 && e.stateT <= 0.72;
-    if (e.state === 'orbs') return e.stateT >= 0.36 && e.stateT <= 0.62;
+    if (e.state === 'sweep') return e.stateT >= 0.46 && e.stateT <= 0.62;    /* 첫 타격 순간(0.56) 전후 */
+    if (e.state === 'slam') return e.stateT >= 0.62 && e.stateT <= 0.80;     /* 충격파 발생 순간(0.72) 전후 */
+    if (e.state === 'charge') return e.stateT >= 0.48 && e.stateT <= 0.64;   /* 돌진 개시 순간(0.58) 전후 */
+    if (e.state === 'orbs') return e.stateT >= 0.47 && e.stateT <= 0.63;     /* 마력구 발사 순간(0.55) 전후 */
   }
   return false;
 }
@@ -7853,8 +7871,9 @@ function canSwordClash(srcPos, opts) {
 }
 
 function swordClash(srcPos, srcEnemy, opts) {
-  /* v9: 할로우 나이트 식 칼날 클래시 — 적 공격 1회를 무피해로 씹어내고 '챙!' 튕겨낸다.
-     기본: 보너스 대미지 없음 · 짧은 경직(0.45s) · 투사체 반사. 성장 시: 마나 회수(p1) · 공중 체공/재도약(p2) · 충격파(p3) */
+  /* v9/v12: 할로우 나이트 식 칼날 클래시 — 적 공격 1회를 무피해로 씹어내고 '챙!' 튕겨낸다.
+     기본: 보너스 대미지 없음 · 일반 몹 경직 0.22s · 보스는 0.12s 튕김만 · 투사체 반사.
+     성공 후 0.8초 내부 쿨다운(연타 무효화 방지). 성장 시: 마나 회수(p1) · 공중 체공/재도약(p2) · 충격파(p3) */
   opts = opts || {};
   P.clashLockT = state.realTime + CLASH_LOCK;
   const airborne = P.state === 'airattack' || !P.grounded;
@@ -7895,11 +7914,12 @@ function swordClash(srcPos, srcEnemy, opts) {
   if (srcEnemy && srcEnemy.alive && srcEnemy.kind !== 'dummy' && !opts.orb) {
     const d = Math.hypot(srcEnemy.pos.x - P.pos.x, srcEnemy.pos.z - P.pos.z);
     if (d <= clashReachOf(srcEnemy) + 0.15) {
-      /* 짧은 경직 + 반동 (자동 보너스 대미지 없음 — 후속타는 플레이어가 직접). v11: 칼날 클래시는 할로우 나이트처럼 무효화+스파크+짧은 경직만, 적을 밀어내지 않는다(넉백은 가드 패링 몫) */
-      stunEnemy(srcEnemy, SK.clashStagger || 0.45, P.pos);
+      /* 짧은 경직 + 반동 (자동 보너스 대미지 없음 — 후속타는 플레이어가 직접). v12: 일반 몹 0.22s(스킬로 소폭 상승), 보스는 0.12s 튕김만 — 공격 1회만 겨우 튕겨낸다. 적을 밀어내지 않는다 */
+      const stagger = srcEnemy.kind === 'boss' ? CLASH_BOSS_STAGGER : (SK.clashStagger || 0.22);
+      stunEnemy(srcEnemy, stagger, P.pos);
       if (progress.relics.frost) {
-        /* ❄️ 서리 심장(유물): 클래시 시 적을 냉기로 더 오래 묶는다 */
-        srcEnemy.stunT += 0.5;
+        /* ❄️ 서리 심장(유물): 클래시 시 적을 냉기로 조금 더 묶는다 (보스는 아주 짧게) */
+        srcEnemy.stunT += srcEnemy.kind === 'boss' ? 0.06 : 0.35;
         spawnFxRing(new THREE.Vector3(srcEnemy.pos.x, srcEnemy.pos.y + 0.1, srcEnemy.pos.z), { color: 0x9fe0ff, r0: 0.4, r1: 3.0, dur: 0.32, yOff: 1.0, opacity: 0.9 });
         popup('❄️ 동결!', new THREE.Vector3(srcEnemy.pos.x, srcEnemy.pos.y + (srcEnemy.kind === 'boss' ? 4.2 : 2.6), srcEnemy.pos.z), 'parry');
       }
@@ -7999,7 +8019,7 @@ function damagePlayer(dmg, srcPos, kb, opts) {
       const en = enemies[i]; if (!en.alive || en.kind === 'dummy') continue;
       if (en.kind === 'boss' && (en.state === 'dormant' || en.state === 'wake')) continue;
       const dd = Math.hypot(en.pos.x - P.pos.x, en.pos.z - P.pos.z);
-      if (dd < 5.2) { const dn = new THREE.Vector3((en.pos.x - P.pos.x) / (dd || 1), 0, (en.pos.z - P.pos.z) / (dd || 1)); hitEnemy(en, Math.round(4 + progress.level), dn, 8, false, {}); }
+      if (dd < 5.2) { const dn = new THREE.Vector3((en.pos.x - P.pos.x) / (dd || 1), 0, (en.pos.z - P.pos.z) / (dd || 1)); hitEnemy(en, Math.round(6 + (progress.atkBonus || 0) * 20 + (progress.swordLv || 0) * 2), dn, 8, false, {}); }
     }
   }
   hideSlashes();
@@ -8784,12 +8804,10 @@ function breakPot(pot, dir) {
     if (ancient) {
       spawnFxRing(new THREE.Vector3(pot.x, pos.y - 0.2, pot.z), { color: 0xffffff, r0: 0.2, r1: 2.6, dur: 0.28, yOff: 0.14, opacity: 0.9, delay: 0.05 });
       spawnBurst(pos, 0xfff0a0, 22, 6.5, { grav: 1, size: 1.6 });
-      grantSP(3, pos, '고대 보물상자');
+      grantCrystal(6, pos, '고대 보물상자');
       grantMaxHp(4, '최대 체력 +4');
-      grantXp(30);
     } else {
-      grantSP(2, pos);
-      grantXp(12);
+      grantCrystal(3, pos, '보물상자');
     }
   } else if (Math.random() < 0.62) spawnPickup(pos, Math.random() < 0.5 ? 'heart' : 'mana');
 }
@@ -8937,11 +8955,10 @@ function killWolf(e) {
   lifestealKill(e); relicOnKill(e); stats.kills = (stats.kills || 0) + 1;
   if (e.named && !progress.named[e.named]) {
     progress.named[e.named] = true; saveProgressSoon();
-    showBanner(e.named + ' 격파!', '네임드 보상: SP +3 · 최대 체력 +4', 2.8);
-    grantSP(3, new THREE.Vector3(e.pos.x, e.pos.y + 2.4, e.pos.z), '네임드');
+    showBanner(e.named + ' 격파!', '네임드 보상: 💎 바람의 결정 +8 · 최대 체력 +4', 2.8);
+    grantCrystal(8, new THREE.Vector3(e.pos.x, e.pos.y + 2.4, e.pos.z), '네임드');
     grantMaxHp(4, '최대 체력 +4');
-    grantXp(60);
-  } else { grantSP(1, e.pos); grantXp(8); }
+  } else { grantCrystal(1, e.pos); }
 }
 function damageWolf(e, dmg, dir, force, crit, opts) {
   if (!e.alive) return false;
@@ -9070,35 +9087,35 @@ const BOSS_CFG = {
   arkas: { key: 'arkas', type: 'arkas', name: '아르카스', title: '고대 기사 · 아르카스', sub: '별빛 제단의 수호자', hp: 360, radius: 1.45, scale: 1,
     armor: [0x4c3f86, 0x312a5e], armorEm: [0x120e30, 0x4a0f3a], darkEm: [0x0c0a22, 0x3a0a2e], gold: 0xf0c45c, cloth: 0x9c2f55, bone: 0xf3e8d2,
     eye: 0xffd6ff, glow: 0xff4fd8, blade: 0xbfc4e8, bladeEm: 0x5a3aa8, bladeGlow: 0xff6fe0, slashColor: 0xff8ae6, orb: 0xff5fd6, orbCount: 3, orbSpread: 0.27, orbSpeed: 8.4, orbHoming: 1.5,
-    shock: [0xd89bff, 0xff6fe0], burst: [0xcab0ff, 0xff6fe0], trail: [0xc59bff, 0xff5fd6], spark: 0xffc2f4, aura: 0xff4fd8, rage: '격노!', xp: 120, speed: [2.55, 3.25], deco: null },
+    shock: [0xd89bff, 0xff6fe0], burst: [0xcab0ff, 0xff6fe0], trail: [0xc59bff, 0xff5fd6], spark: 0xffc2f4, aura: 0xff4fd8, rage: '격노!', speed: [2.55, 3.25], deco: null },
   frost: { key: 'frost', type: 'frost', name: '서리 거신', title: '서리 거신 · 라그니르', sub: '서리봉 설산 유적의 주인', hp: 430, radius: 1.6, scale: 1.14,
     armor: [0x8fc4e8, 0x4f7ba8], armorEm: [0x123250, 0x2a6aa8], darkEm: [0x0c2238, 0x1e4c80], gold: 0xd6ecff, cloth: 0x3f7fc0, bone: 0xf3f8ff,
     eye: 0xe6fbff, glow: 0x4fc8ff, blade: 0xdff4ff, bladeEm: 0x3f9fe0, bladeGlow: 0x7fe0ff, slashColor: 0x8fe6ff, orb: 0x6fd0ff, orbCount: 5, orbSpread: 0.24, orbSpeed: 7.6, orbHoming: 1.1,
-    shock: [0x9fe0ff, 0x4fb8ff], burst: [0xbfeeff, 0x4fc8ff], trail: [0x9fe0ff, 0x4fc8ff], spark: 0xdff6ff, aura: 0x4fc8ff, rage: '빙결 격노!', xp: 130, speed: [2.35, 3.0], deco: 'ice' },
+    shock: [0x9fe0ff, 0x4fb8ff], burst: [0xbfeeff, 0x4fc8ff], trail: [0x9fe0ff, 0x4fc8ff], spark: 0xdff6ff, aura: 0x4fc8ff, rage: '빙결 격노!', speed: [2.35, 3.0], deco: 'ice' },
   lava: { key: 'lava', type: 'lava', name: '잿빛 군주', title: '잿빛 군주 · 볼카르', sub: '잿빛 화산의 지배자', hp: 470, radius: 1.5, scale: 1.1,
     armor: [0x3a2c34, 0x1e161c], armorEm: [0x3a0e06, 0x7a1e08], darkEm: [0x240804, 0x5a1406], gold: 0xff8a3c, cloth: 0x7a1e14, bone: 0x2a2024,
     eye: 0xffe0b0, glow: 0xff6a1a, blade: 0x4a3a40, bladeEm: 0xff5a14, bladeGlow: 0xff8a3c, slashColor: 0xff8a3c, orb: 0xff6a24, orbCount: 5, orbSpread: 0.3, orbSpeed: 9.0, orbHoming: 1.7,
-    shock: [0xff9a4a, 0xff5a1a], burst: [0xffb066, 0xff6a24], trail: [0xff8a3c, 0xff5a1a], spark: 0xffc896, aura: 0xff6a1a, rage: '용암 폭주!', xp: 140, speed: [2.7, 3.5], deco: 'lava' },
+    shock: [0xff9a4a, 0xff5a1a], burst: [0xffb066, 0xff6a24], trail: [0xff8a3c, 0xff5a1a], spark: 0xffc896, aura: 0xff6a1a, rage: '용암 폭주!', speed: [2.7, 3.5], deco: 'lava' },
   sky: { key: 'sky', type: 'sky', name: '폭풍 성기사단장', title: '폭풍 성기사단장 · 젠', sub: '천공 신전의 마지막 수호자', hp: 500, radius: 1.45, scale: 1.08,
     armor: [0xe8eefb, 0x9fb0d6], armorEm: [0x1a2850, 0x3a5aa8], darkEm: [0x101a38, 0x2a4a90], gold: 0xffd56a, cloth: 0x2f5ac8, bone: 0xfff2c8,
     eye: 0xfff6d8, glow: 0xffc23c, blade: 0xfff2c0, bladeEm: 0xffb43c, bladeGlow: 0xffd86b, slashColor: 0xffe08a, orb: 0xffd86b, orbCount: 5, orbSpread: 0.22, orbSpeed: 9.6, orbHoming: 1.9,
-    shock: [0xffe08a, 0xffc23c], burst: [0xfff2b0, 0xffd56a], trail: [0xffe08a, 0x8fe8ff], spark: 0xfff2c0, aura: 0xffc23c, rage: '폭풍 격노!', xp: 150, speed: [2.8, 3.6], deco: 'sky' },
+    shock: [0xffe08a, 0xffc23c], burst: [0xfff2b0, 0xffd56a], trail: [0xffe08a, 0x8fe8ff], spark: 0xfff2c0, aura: 0xffc23c, rage: '폭풍 격노!', speed: [2.8, 3.6], deco: 'sky' },
   kraken: { key: 'kraken', type: 'kraken', name: '심해 크라켄', title: '심해 크라켄 · 아비소스', sub: '심연 산호 해구의 지배자', hp: 540, radius: 1.55, scale: 1.15,
     armor: [0x1f7a96, 0x0f3a55], armorEm: [0x083448, 0x0f6f8a], darkEm: [0x061e2e, 0x0b4a6a], gold: 0x7ff0e0, cloth: 0x0e4a6e, bone: 0xd8fbff,
     eye: 0x9ffff0, glow: 0x2fe0d8, blade: 0xaef8ff, bladeEm: 0x1fb8e8, bladeGlow: 0x5ff0e8, slashColor: 0x5ff0e8, orb: 0x4fe8e0, orbCount: 6, orbSpread: 0.28, orbSpeed: 8.6, orbHoming: 1.6,
-    shock: [0x8ff8f0, 0x2fd8d0], burst: [0xbffcf6, 0x3fe0d8], trail: [0x8ff8f0, 0x2fd8d0], spark: 0xd8fffb, aura: 0x2fe0d8, rage: '심연 폭풍!', xp: 170, speed: [2.6, 3.4], deco: 'kraken', spReward: 10, hpReward: 10, atkReward: 0.10 },
+    shock: [0x8ff8f0, 0x2fd8d0], burst: [0xbffcf6, 0x3fe0d8], trail: [0x8ff8f0, 0x2fd8d0], spark: 0xd8fffb, aura: 0x2fe0d8, rage: '심연 폭풍!', speed: [2.6, 3.4], deco: 'kraken', spReward: 26, hpReward: 10, atkReward: 0.10 },
   sunlord: { key: 'sunlord', type: 'sunlord', name: '태양 모래 군주', title: '태양 모래 군주 · 라호르', sub: '황금 사막의 파라오', hp: 570, radius: 1.5, scale: 1.12,
     armor: [0xe6bd62, 0xa8742a], armorEm: [0x4a2e08, 0x8a5a12], darkEm: [0x3a2206, 0x7a4a10], gold: 0xffe08a, cloth: 0xb8352a, bone: 0xfff2c8,
     eye: 0xfff4c8, glow: 0xffb02e, blade: 0xffe9a8, bladeEm: 0xff9a1e, bladeGlow: 0xffd05a, slashColor: 0xffd05a, orb: 0xffc23c, orbCount: 5, orbSpread: 0.3, orbSpeed: 9.2, orbHoming: 1.8,
-    shock: [0xffe08a, 0xffb02e], burst: [0xfff2c0, 0xffc040], trail: [0xffe08a, 0xffa62e], spark: 0xfff0c0, aura: 0xffb02e, rage: '모래 폭풍!', xp: 180, speed: [2.7, 3.5], deco: 'sun', spReward: 10, hpReward: 10, atkReward: 0.10 },
+    shock: [0xffe08a, 0xffb02e], burst: [0xfff2c0, 0xffc040], trail: [0xffe08a, 0xffa62e], spark: 0xfff0c0, aura: 0xffb02e, rage: '모래 폭풍!', speed: [2.7, 3.5], deco: 'sun', spReward: 26, hpReward: 10, atkReward: 0.10 },
   forestking: { key: 'forestking', type: 'forestking', name: '고대 숲 정령왕', title: '고대 숲 정령왕 · 실바누스', sub: '환상숲의 영원한 수호자', hp: 600, radius: 1.5, scale: 1.14,
     armor: [0x5a48a0, 0x2a1f5e], armorEm: [0x1a1040, 0x5a3ab8], darkEm: [0x120c30, 0x452c90], gold: 0x7fe8d0, cloth: 0x4fb89e, bone: 0xd8c8ff,
     eye: 0xd8fff4, glow: 0x8f7bff, blade: 0xbfb0ff, bladeEm: 0x7a4fe0, bladeGlow: 0xb79bff, slashColor: 0xb79bff, orb: 0x9f8bff, orbCount: 6, orbSpread: 0.26, orbSpeed: 8.8, orbHoming: 1.9,
-    shock: [0xb79bff, 0x6fe8d8], burst: [0xd8c8ff, 0x8f7bff], trail: [0xb79bff, 0x6fe8d8], spark: 0xe6d8ff, aura: 0x8f7bff, rage: '환상의 포자 폭발!', xp: 190, speed: [2.5, 3.3], deco: 'forest', spReward: 12, hpReward: 10, atkReward: 0.12 },
+    shock: [0xb79bff, 0x6fe8d8], burst: [0xd8c8ff, 0x8f7bff], trail: [0xb79bff, 0x6fe8d8], spark: 0xe6d8ff, aura: 0x8f7bff, rage: '환상의 포자 폭발!', speed: [2.5, 3.3], deco: 'forest', spReward: 28, hpReward: 10, atkReward: 0.12 },
   automaton: { key: 'automaton', type: 'automaton', name: '오토마톤 로드', title: '오토마톤 로드 · 크로니우스', sub: '멈추지 않는 시계탑의 주인', hp: 630, radius: 1.5, scale: 1.1,
     armor: [0xc59a4a, 0x6e5326], armorEm: [0x3a2608, 0x8a5a12], darkEm: [0x2c1e06, 0x6e440e], gold: 0xffd27a, cloth: 0x3a2c1a, bone: 0xf0e0b8,
     eye: 0xfff0b8, glow: 0xffb43c, blade: 0xffe2a0, bladeEm: 0xff8a1e, bladeGlow: 0xffc860, slashColor: 0xffc860, orb: 0xffb43c, orbCount: 6, orbSpread: 0.3, orbSpeed: 9.6, orbHoming: 2.0,
-    shock: [0xffe08a, 0xff9a2e], burst: [0xfff0b0, 0xffb43c], trail: [0xffd27a, 0xff8a1e], spark: 0xfff2c0, aura: 0xffa030, rage: '태엽 폭주!', xp: 200, speed: [2.8, 3.6], deco: 'clock', spReward: 12, hpReward: 12, atkReward: 0.12 }
+    shock: [0xffe08a, 0xff9a2e], burst: [0xfff0b0, 0xffb43c], trail: [0xffd27a, 0xff8a1e], spark: 0xfff2c0, aura: 0xffa030, rage: '태엽 폭주!', speed: [2.8, 3.6], deco: 'clock', spReward: 28, hpReward: 12, atkReward: 0.12 }
 };
 
 /* ------- stun (parry stagger) helpers ------- */
@@ -9221,7 +9238,7 @@ function killSlime(e) {
   sfx('pop');
   dropLoot(e.pos, 'slime');
   lifestealKill(e); relicOnKill(e); stats.kills = (stats.kills || 0) + 1;
-  grantSP(1, e.pos); grantXp(6);
+  grantCrystal(1, e.pos);   /* v12: 잡몹은 소량의 바람의 결정만 — 레벨·경험치 없음 */
 }
 function damageSlime(e, dmg, dir, force, crit, opts) {
   if (!e.alive) return false;
@@ -9590,11 +9607,10 @@ function killGuardian(e) {
   lifestealKill(e); relicOnKill(e); stats.kills = (stats.kills || 0) + 1;
   if (e.named && !progress.named[e.named]) {
     progress.named[e.named] = true; saveProgressSoon();
-    showBanner(e.named + ' 격파!', '네임드 보상: SP +3 · 최대 체력 +4', 2.8);
-    grantSP(3, new THREE.Vector3(e.pos.x, e.pos.y + 2.8, e.pos.z), '네임드');
+    showBanner(e.named + ' 격파!', '네임드 보상: 💎 바람의 결정 +8 · 최대 체력 +4', 2.8);
+    grantCrystal(8, new THREE.Vector3(e.pos.x, e.pos.y + 2.8, e.pos.z), '네임드');
     grantMaxHp(4, '최대 체력 +4');
-    grantXp(60);
-  } else { grantSP(2, e.pos); grantXp(14); }
+  } else { grantCrystal(2, e.pos); }
   checkGuardianAbility(e);
   checkSealProgress();
 }
@@ -9981,10 +9997,10 @@ function killBoss(e) {
   setTimeout(function () { bossBar.classList.remove('show'); }, 1400);
   if (state.activeBoss === e) state.activeBoss = null;
   if (!progress.bosses[cfg.key]) {
-    const spR = cfg.spReward || 8, hpR = cfg.hpReward || 8, atkR = cfg.atkReward || 0.10;
+    const spR = cfg.spReward || 24, hpR = cfg.hpReward || 8, atkR = cfg.atkReward || 0.10;
     progress.bosses[cfg.key] = true;
-    showBanner(cfg.name + ' 격파!', '보스 보상: SP +' + spR + ' · 최대 체력 +' + hpR + ' · 공격력 +' + Math.round(atkR * 100) + '%', 3.2);
-    grantSP(spR, new THREE.Vector3(e.pos.x, e.pos.y + 4.4, e.pos.z), cfg.name + ' 격파');
+    showBanner(cfg.name + ' 격파!', '보스 보상: 💎 바람의 결정 +' + spR + ' · 최대 체력 +' + hpR + ' · 공격력 +' + Math.round(atkR * 100) + '%', 3.2);
+    grantCrystal(spR, new THREE.Vector3(e.pos.x, e.pos.y + 4.4, e.pos.z), cfg.name + ' 격파');
     grantMaxHp(hpR, '최대 체력 +' + hpR);
     progress.atkBonus = (progress.atkBonus || 0) + atkR; recalcStats(); saveProgressSoon();
     popup('공격력 +' + Math.round(atkR * 100) + '%', new THREE.Vector3(e.pos.x, e.pos.y + 4.9, e.pos.z), 'crit');
@@ -9994,9 +10010,8 @@ function killBoss(e) {
     spawnDungeonChest(cfg.key);
     const _lore = BOSS_LORE[cfg.key];
     if (_lore) setTimeout(function () { showBanner(cfg.name + ' 정화', _lore.purify, 3.2); }, 3400);
-    grantXp(cfg.xp || 120);
     spawnFxRing(new THREE.Vector3(e.pos.x, e.pos.y, e.pos.z), { color: 0xffe27a, r0: 0.6, r1: 9, dur: 0.8, yOff: 0.15, opacity: 0.9 });
-  } else { grantSP(3, new THREE.Vector3(e.pos.x, e.pos.y + 3, e.pos.z), '보스 재격파'); grantXp(40); }
+  } else { grantCrystal(6, new THREE.Vector3(e.pos.x, e.pos.y + 3, e.pos.z), '보스 재격파'); }
   state.victoryShown = true;
   const wkey = cfg.key;
   setTimeout(function () { showWin(wkey); }, 1750);
@@ -10536,7 +10551,7 @@ function interact() {
     if (c.claimed) return false;
     c.claimed = true; progress.dchests[c.bossKey] = true; saveProgressSoon();
     c.lid.rotation.x = -1.15; c.glow.material.opacity = 0.12;
-    grantSP(3, new THREE.Vector3(c.x, c.y + 1.6, c.z), '성소 보상 상자');
+    grantCrystal(10, new THREE.Vector3(c.x, c.y + 1.6, c.z), '성소 보상 상자');
     grantMaxHp(2, '성소의 축복 · 최대 체력 +2');
     sfx('unlock'); flashParry();
     spawnFxRing(new THREE.Vector3(c.x, c.y + 0.1, c.z), { color: 0xffe08a, r0: 0.4, r1: 4.5, dur: 0.5, yOff: 1.0, opacity: 0.9 });
@@ -10548,7 +10563,7 @@ function interact() {
   if (nearInteract.type === 'warp') {
     if (!progress.warps[o.id]) {
       progress.warps[o.id] = true; refreshWarpVisual(o); saveProgressSoon();
-      grantSP(1, new THREE.Vector3(o.x, o.y + 3.5, o.z), '워프 비석 해금');
+      grantCrystal(2, new THREE.Vector3(o.x, o.y + 3.5, o.z), '워프 비석 해금');
       showBanner('워프 비석 해금 — ' + o.name, o.sub + ' · 월드맵(M)에서 즉시 워프', 2.6);
       sfx('unlock');
       spawnFxRing(new THREE.Vector3(o.x, o.y, o.z), { color: 0xffe08a, r0: 0.5, r1: 4.5, dur: 0.5, yOff: 0.14 });
@@ -10561,7 +10576,7 @@ function interact() {
     const first = !progress.steles[o.id];
     progress.steles[o.id] = true; refreshSteleVisual(o); saveProgressSoon();
     showBanner(o.title, o.text, 3.4);
-    if (first) { grantSP(1, new THREE.Vector3(o.x, o.y + 2.4, o.z), '고대 비석'); grantXp(15); }
+    if (first) { grantCrystal(3, new THREE.Vector3(o.x, o.y + 2.4, o.z), '고대 비석'); }
     if (o.id === 's_meadow' || o.id === 's_citadel') unlockAbility('dash');
     sfx('unlock');
     spawnBurst(new THREE.Vector3(o.x, o.y + 1.3, o.z), 0x8fe8ff, 14, 4, { grav: 0, size: 1.2 });
@@ -10675,6 +10690,7 @@ function updatePlayer(dt) {
   const _prevPX = P.pos.x, _prevPZ = P.pos.z;   /* v8: start of frame — swept collider substeps below */
   P.stateT += dt;
   if (P.invuln > 0) P.invuln -= dt;
+  if (P.attackCd > 0) P.attackCd = Math.max(0, P.attackCd - dt);
   if (P.comboReset > 0) P.comboReset -= dt;
   if (P.parryFlash > 0) P.parryFlash -= dt;
   if (P.healCd > 0) P.healCd -= dt;
@@ -10727,23 +10743,24 @@ function updatePlayer(dt) {
       break;
     }
     case 'attack': {
-      const dur = ATTACK_DUR[P.attackStep];
+      const dur = attackDurOf(P.attackStep);
       const lp = 1 - clamp(P.stateT / dur, 0, 1);
       P.pos.x += P.lunge.x * 5.4 * lp * lp * dt; P.pos.z += P.lunge.z * 5.4 * lp * lp * dt;
       P.vel.copy(P.lunge).multiplyScalar(5.4 * lp * lp);
       if (!P.attackHitDone && P.stateT >= ATTACK_HIT[P.attackStep]) { P.attackHitDone = true; doMeleeHit(P.attackStep); }
       if (P.stateT >= dur) {
-        if (P.attackQueued && P.attackStep < 2) startAttack(P.attackStep + 1);
-        else { P.state = 'move'; P.stateT = 0; P.comboReset = 0.42; P.vel.set(0, 0, 0); }
+        /* v12: 입력 버퍼링 없음 — 공격이 끝나면 후딜·쿨다운을 두고, 그 전에는 다음 입력을 받지 않는다 */
+        P.state = 'move'; P.stateT = 0; P.attackCd = attackRecoverOf(); P.comboReset = 0.42; P.vel.set(0, 0, 0);
       }
       break;
     }
     case 'airattack': {
-      const lp = 1 - clamp(P.stateT / AIR_DUR, 0, 1);
+      const adur = airDurOf();
+      const lp = 1 - clamp(P.stateT / adur, 0, 1);
       P.pos.x += P.lunge.x * AIR_LUNGE * lp * lp * dt; P.pos.z += P.lunge.z * AIR_LUNGE * lp * lp * dt;
       P.vel.copy(P.lunge).multiplyScalar(AIR_LUNGE * lp * lp);
       if (!P.attackHitDone && P.stateT >= AIR_HIT) { P.attackHitDone = true; doAirHit(); }
-      if (P.stateT >= AIR_DUR) { P.state = 'move'; P.stateT = 0; P.vel.multiplyScalar(0.5); }
+      if (P.stateT >= adur) { P.state = 'move'; P.stateT = 0; P.attackCd = attackRecoverOf() * 0.8; P.vel.multiplyScalar(0.5); }
       break;
     }
     case 'cast': {
@@ -10885,12 +10902,12 @@ function updateHeroVisual(dt) {
     bob = Math.sin(p * Math.PI) * 0.28;
     armLx = -1.2; armRx = -1.35; capeX = 1.0;
   } else if (P.state === 'attack') {
-    const step = P.attackStep, dur = ATTACK_DUR[step];
+    const step = P.attackStep, dur = attackDurOf(step);
     const p = clamp(P.stateT / dur, 0, 1);
     swingTarget = sweepAngle(step, Math.min(1, p / 0.72));
     armRx = -1.45; armLx = -0.55; capeX = 0.55; bodyRotX = 0.1;
   } else if (P.state === 'airattack') {
-    const p = clamp(P.stateT / AIR_DUR, 0, 1);
+    const p = clamp(P.stateT / airDurOf(), 0, 1);
     swingTarget = lerp(-2.0, 2.1, easeOutCubic(Math.min(1, p / 0.7)));
     armRx = -1.62; armLx = -0.75; capeX = 0.95; bodyRotX = 0.34 - p * 0.2; legSwing = 0.55; bob = Math.sin(p * Math.PI) * 0.06;
   } else if (P.state === 'cast') {
@@ -11636,13 +11653,13 @@ window.__zelda = {
   startAirAttack: startAirAttack, doAirHit: doAirHit, airSlash: airSlash, slashMeshes: slashMeshes, slashCores: slashCores, ATTACK_DMG: ATTACK_DMG, BASE_MAX_HP: BASE_MAX_HP, AIR_DUR: AIR_DUR, AIR_HIT: AIR_HIT,
   UPDRAFTS: UPDRAFTS, SKY_PLATFORMS: SKY_PLATFORMS, terrainChunks: terrainChunks, propGroups: propGroups, bladeWaves: bladeWaves,
   floorAt: floorAt, groundH: groundH, lavaDist: lavaDist, corridorDist: corridorDist, inLava: inLava,
-  doJump: doJump, useActiveSkill: useActiveSkill, interact: interact, grantSP: grantSP, grantMaxHp: grantMaxHp, grantXp: grantXp,
+  doJump: doJump, useActiveSkill: useActiveSkill, interact: interact, grantCrystal: grantCrystal, grantSP: grantCrystal, grantMaxHp: grantMaxHp,
   recalcStats: recalcStats, tryBuySkill: tryBuySkill, openSkillModal: openSkillModal, openMapModal: openMapModal, warpTo: warpTo,
   snapCamera: function () { camLook.set(P.pos.x, P.pos.y + 1.15, P.pos.z); camera.position.set(P.pos.x + CAM_OFF.x, P.pos.y + CAM_OFF.y, P.pos.z + CAM_OFF.z); },
   step: function (dt, n) { for (let i = 0; i < n; i++) { state.realTime += dt; updatePlayer(dt); for (let j = 0; j < enemies.length; j++) enemies[j].update(dt); updateWaves(dt); updateActiveFx(dt); updatePickups(dt); updateHazards(dt); updateGhosts(dt); updateTelegraphs(dt); updateSprings(dt); updateFxRings(dt); updateParticles(dt); updateHUD(); } },
   BOSSES: BOSSES, breakPot: breakPot, doJump: doJump, fireWave: fireWave, fireBladeWave: fireBladeWave, perfectParry: perfectParry, perfectGuard: perfectParry,
   swordClash: swordClash, canSwordClash: canSwordClash, enemySlashClashReady: enemySlashClashReady, playerSlashActive: playerSlashActive, spawnOrb: spawnOrb, spawnClashBurst: spawnClashBurst, spawnGuardSpark: spawnGuardSpark, parryShockwave: parryShockwave,
-  ATTACK_DUR: ATTACK_DUR, ATTACK_HIT: ATTACK_HIT, AIR_RANGE: AIR_RANGE, CLASH_HITSTOP: CLASH_HITSTOP,
+  ATTACK_DUR: ATTACK_BASE_DUR, ATTACK_HIT: ATTACK_HIT, ATTACK_BASE_DUR: ATTACK_BASE_DUR, attackDurOf: attackDurOf, attackRecoverOf: attackRecoverOf, attackSpeedMult: attackSpeedMult, AIR_RANGE: AIR_RANGE, CLASH_HITSTOP: CLASH_HITSTOP, CLASH_LOCK: CLASH_LOCK, CLASH_WINDOW: CLASH_WINDOW, CLASH_AIR_WINDOW: CLASH_AIR_WINDOW, CLASH_BOSS_STAGGER: CLASH_BOSS_STAGGER,
   skillFx: skillFx, keys: keys, getNearInteract: function () { return nearInteract; },
   KEY_PRESETS: KEY_PRESETS, keyPreset: keyPreset, setKeyPreset: setKeyPreset, toggleKeyPreset: toggleKeyPreset, fmtKeys: fmtKeys, refreshKeyPresetUI: refreshKeyPresetUI, keyActionMap: function () { return keyActionMap; }, keyGuardCodes: function () { return keyGuardCodes; },
   freeze: function (on) { state.frozen = !!on; }, camLook: camLook, scene: scene, THREE: THREE, cloudSea: cloudSea, biomeGroups: biomeGroups, mapCanvas: mapCanvas, drawMinimap: drawMinimap, updateWorldCullNow: updateWorldCullNow, flushInstancesNow: function () { updateWorldCullNow(); },
