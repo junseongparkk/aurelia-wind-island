@@ -62,7 +62,7 @@ const RELICS = [
   { id: 'frost', icon: '❄️', name: '서리 심장', short: '서리 거신', desc: '칼날 클래시(공격 맞받아치기) 성공 시 적을 냉기로 동결시켜 더 오래 묶는다', src: '서리 거신 · 라그니르', kind: 'relic' },
   { id: 'lava', icon: '🔥', name: '잿빛 검혼', short: '잿빛 군주', desc: '공격 적중 시 화염 폭발과 화상 도트 피해 추가', src: '잿빛 군주 · 볼카르', kind: 'relic' },
   { id: 'sky', icon: '🌩️', name: '폭풍의 가호', short: '폭풍 성기사단장', desc: '피격 시 폭풍 충격파로 주변 적 반격 · 스킬 쿨다운 15% 감소', src: '폭풍 성기사단장 · 젠', kind: 'relic' },
-  { id: 'kraken', icon: '🌊', name: '심해의 가호', short: '심해 크라켄', desc: '화상·수중 저항 + 방패 가드 피해 30% 감소', src: '심해 크라켄 · 아비소스', kind: 'relic' },
+  { id: 'kraken', icon: '🌊', name: '심해의 가호', short: '심해 크라켄', desc: '화상·수중 저항 + 검 가드 피해 30% 감소', src: '심해 크라켄 · 아비소스', kind: 'relic' },
   { id: 'sunlord', icon: '☀️', name: '태양의 심장', short: '태양 모래 군주', desc: '최대 스태미나 +25 · 스태미나 회복 +30%', src: '태양 모래 군주 · 라호르', kind: 'relic' },
   { id: 'forestking', icon: '🍄', name: '포자 흡혈', short: '고대 숲 정령왕', desc: '타격 시 마나·HP를 조금씩 흡수하고 처치 시 더 크게 회복', src: '고대 숲 정령왕 · 실바누스', kind: 'relic' },
   { id: 'automaton', icon: '⚙️', name: '시계태엽 과부하', short: '오토마톤 로드', desc: '모든 스킬 쿨다운 35% 감소 · 대시 쿨다운 35% 감소', src: '오토마톤 로드 · 크로니우스', kind: 'relic' }
@@ -141,9 +141,9 @@ const SKILL_TREES = [
     { id: 'b4', name: '만월의 검기', icon: '🌕', desc: '초승달 검기 3갈래 발사 + 적중 시 폭발 · 검기 피해 +45%', cost: 2, req: 'b3' },
     { id: 'b5', name: '성광 메테오 [액티브]', icon: '🌠', desc: '[{skill4Long}] 하늘에서 성광 운석을 소환해 광역 폭발 (52 피해 · 기절). 검술 투자만큼 위력과 폭발 범위 증가', cost: 2, req: 'b4' }
   ] },
-  { id: 'ward', name: '방어·클래시', icon: '🛡️', nodes: [
-    { id: 'p1', name: '굳건한 방패', icon: '🛡️', desc: '방어({guard}) 스태미나 소모 -25% · 방어 무피해 판정 +0.10초 · 🛡️ 방어 성공 시 마나 +4 · ⚔️ 칼날 클래시 성공 시 마나 +8 (기본은 둘 다 보상 없음 — p1부터 마나 회수 개방)', cost: 1 },
-    { id: 'p2', name: '칼날 클래시 [진화]', icon: '⚔️', desc: '칼날 클래시 적 경직 +0.25초 · 반사 피해 +50% · ✈️ 공중 패링 해금: 공중에서도 방어({guard})나 칼날 클래시({attack})로 맞받아치면 짧은 히트스톱 + 체공 + 소폭 재도약(이중 도약 리셋)', cost: 1, req: 'p1' },
+  { id: 'ward', name: '방어·클래시', icon: '🗡️', nodes: [
+    { id: 'p1', name: '굳건한 검격', icon: '⚔️', desc: '검으로 막기({guard}) 스태미나 소모 -25% · 막기 무피해 판정 +0.10초 · ⚔️ 칼로 막기 성공 시 마나 +4 · ⚔️ 칼날 클래시 성공 시 마나 +8 (기본은 둘 다 보상 없음 — p1부터 마나 회수 개방)', cost: 1 },
+    { id: 'p2', name: '칼날 클래시 [진화]', icon: '⚔️', desc: '칼날 클래시 적 경직 +0.25초 · 반사 피해 +50% · ✈️ 공중 패링 보강: 공중 방어({guard})·칼날 클래시({attack}) 성공 시 짧은 히트스톱 + 체공 + 소폭 재도약(vy 6.5 · 이중 도약 리셋) — 공중 방어·점프 패링 자체는 처음부터 가능', cost: 1, req: 'p1' },
     { id: 'p3', name: '반사 충격파', icon: '💫', desc: '칼날 클래시 성공 시 주변 황금 충격파 발동 · 투사체 반사 피해 +100%', cost: 1, req: 'p2' },
     { id: 'p4', name: '수호자의 분노', icon: '⚡', desc: '칼날 클래시 경직 +0.35초 · 적 처치 흡혈 +1 → +2 HP · 스턴된 적에게 주는 피해 +25% · 반사 피해 +50% · 액티브 스킬 스턴 +0.8초', cost: 2, req: 'p3' }
   ] },
@@ -172,6 +172,19 @@ function treePointsOf(treeId) {
   progress.skills && Object.keys(progress.skills).forEach(function (k) { if (progress.skills[k] && SKILL_NODES[k] && SKILL_NODES[k].tree === treeId) n += SKILL_NODES[k].cost; });
   return n;
 }
+/* v11: 전투 연출 성장 단계(0~3) — 검술·방어·기동 스킬 트리 투자 + 보스 유물 + 레벨에 따라
+   검 궤적 · 클래시 불꽃 스파크 · 가드 패링 충격파가 단계적으로 커지고 화려해진다. 0 = 기본(절제된 담백한 연출). */
+function combatUpgradeLevel() {
+  let s = 0;
+  s += Math.min(3, treePointsOf('blade')) * 1.0;
+  s += Math.min(3, treePointsOf('ward')) * 1.2;
+  s += Math.min(2, treePointsOf('wind')) * 0.4;
+  let relics = 0;
+  if (progress.relics) Object.keys(progress.relics).forEach(function (k) { if (progress.relics[k] && RELIC_MAP[k] && RELIC_MAP[k].kind === 'relic') relics++; });
+  s += Math.min(3, relics) * 1.0;
+  s += Math.max(0, (progress.level || 1) - 1) * 0.15;
+  return s >= 6 ? 3 : s >= 3 ? 2 : s >= 0.9 ? 1 : 0;
+}
 function recalcStats(noHeal) {
   SK.bladePts = treePointsOf('blade'); SK.wardPts = treePointsOf('ward'); SK.windPts = treePointsOf('wind');
   /* v5 growth curve: skill + boss rewards + 5% per level */
@@ -179,14 +192,14 @@ function recalcStats(noHeal) {
   SK.rangeMult = 1 + (hasSkill('b2') ? 0.18 : 0);
   SK.riposteMult = 1 + (hasSkill('b2') ? 0.30 : 0);
   /* v9 성장형 보상: 기본은 순수 방어/맞받아치기(보상 없음)
-     → p1 마나 회수 → p2 클래시 경직 강화 + 공중 패링(체공·재도약) → p3 클래시 충격파 + 반사 강화 → p4 지배 */
+     → p1 마나 회수 → p2 클래시 경직 강화 + 공중 패링 보강(체공·재도약) → p3 클래시 충격파 + 반사 강화 → p4 지배 */
   SK.parryWindow = 0.26 + (hasSkill('p1') ? 0.10 : 0);
   SK.guardCostMult = 1 - (hasSkill('p1') ? 0.25 : 0);
   SK.parryManaGain = 0;                                   /* v9: 전용 방어는 기본 보상 없음 */
   SK.guardManaGain = hasSkill('p1') ? 4 : 0;              /* p1: 방어 성공 시 마나 +4 */
   SK.clashManaGain = hasSkill('p1') ? 8 : 0;              /* p1: 칼날 클래시 성공 시 마나 +8 */
   SK.riposteUnlocked = false;                              /* v9: 자동 반격 일섬 제거 — 후속타는 플레이어가 직접 */
-  /* v8/v9: 공중 패링(Air Parry) — 스킬 p2 이상 또는 후반 기동·수호 유물(이중 도약 / 별빛의 맹세 / 심해의 가호 / 폭풍의 가호)로 해금 */
+  /* v8/v9/v11: 공중 패링 보강(SK.airParry) — 공중 방어·공중 클래시 자체는 처음부터 기본 해금이고, 이 플래그는 체공·소폭 재도약·이중 도약 리셋 보너스에만 쓰인다 */
   SK.airParry = hasSkill('p2') || hasSkill('p3') || hasSkill('p4') || !!progress.abilities.doubleJump || !!progress.relics.arkas || !!progress.relics.kraken || !!progress.relics.sky;
   SK.parryShock = false;                                   /* v9: 전용 방어에는 충격파 없음 */
   SK.clashShock = hasSkill('p3');                          /* p3: 칼날 클래시 성공 시 황금 충격파 */
@@ -5710,7 +5723,7 @@ const BOSS_LORE = {
    ============================================================ */
 const HERO_LORE = {
   id: 'hero', icon: '⚔️', title: '기억 잃은 여행자 — 봉인의 계승자', sub: '주인공',
-  text: '폭풍이 몰아치던 밤, 바람의 마을 해안에 떠밀려온 여행자. 남은 기억은 하나도 없지만, 손에 쥔 옛 문양의 검만은 은은하게 빛난다.\n그것은 몰락한 아우렐리아 성기사단의 마지막 후계자이자, 여덟 성소의 봉인을 이어받은 계승자의 증표. 검은 침식에 잠든 수호자들을 다시 깨워, 섬에 빛을 돌려놓아야 한다.\n\n✦ 전투의 가르침 — 땅을 따라 낮게 퍼지는 충격파는 점프({jump})로 넘어간다. 방어({guard} / 🛡️)는 적 공격 1회를 피해 없이 막아내는 순수 가드(길게 누르면 피해 65% 경감). 공격({attack} / ⚔️)을 적 공격에 정면으로 맞부딪치면 「칼날 클래시」 — 적 공격을 한 번 깔끔하게 씹어내고 적을 짧게 경직시킨다. 지상에서는 방어·클래시 모두 가능하고, 스킬 트리 방어·클래시 p2 이상 또는 후반 기동·수호 유물(이중 도약 ✨ · 별빛의 맹세 🌟 · 심해의 가호 🌊 · 폭풍의 가호 🌩️)을 얻으면 공중에서도 방어·클래시로 체공·소폭 재도약이 열린다.'
+  text: '폭풍이 몰아치던 밤, 바람의 마을 해안에 떠밀려온 여행자. 남은 기억은 하나도 없지만, 손에 쥔 옛 문양의 검만은 은은하게 빛난다.\n그것은 몰락한 아우렐리아 성기사단의 마지막 후계자이자, 여덟 성소의 봉인을 이어받은 계승자의 증표. 검은 침식에 잠든 수호자들을 다시 깨워, 섬에 빛을 돌려놓아야 한다.\n\n✦ 전투의 가르침 — 땅을 따라 낮게 퍼지는 충격파는 점프({jump})로 넘어간다. 검으로 막기({guard} / ⚔️)는 검을 몸 앞에 대각선으로 세워 적 공격 1회를 피해 없이 막아내는 순수 가드(길게 누르면 피해 65% 경감). 공격({attack} / ⚔️)을 적 공격에 정면으로 맞부딪치면 「칼날 클래시」 — 적 공격을 한 번 깔끔하게 씹어내고 적을 짧게 경직시킨다. 방어·클래시는 지상은 물론 점프 중 공중에서도 그대로 쓸 수 있다(공중 방어·점프 패링). 스킬 트리 방어·클래시 p2 이상 또는 후반 기동·수호 유물(이중 도약 ✨ · 별빛의 맹세 🌟 · 심해의 가호 🌊 · 폭풍의 가호 🌩️)을 얻으면 공중 방어·클래시 성공 시 짧은 히트스톱 + 체공 + 소폭 재도약(vy 6.5 · 이중 도약 리셋) 보너스가 붙는다.'
 };
 const NPC_LORE = {
   aldric: { icon: '🛡️', title: '촌장 알드릭', sub: '옛 성기사단 부관', text: '아우렐리아 성기사단의 부관이었던 노장. 몰락의 밤, 동료들을 지키기 위해 성소에 봉인할 수밖에 없었던 자다. 지금은 촌장으로 바람의 마을을 지키며, 후계자의 귀환을 조용히 기다려 왔다.' },
@@ -6105,7 +6118,7 @@ function treeMaxOf(treeId) {
 function renderSkillTree() {
   if (!skillTreesEl) return;
   skillSpEl.textContent = progress.sp;
-  skillTotalsEl.innerHTML = '<span>모험가 Lv ' + progress.level + '</span><span>누적 SP ' + progress.totalSp + '</span><span>⚔️ 검술 ' + treePointsOf('blade') + '/' + treeMaxOf('blade') + '</span><span>🛡️ 수호 ' + treePointsOf('ward') + '/' + treeMaxOf('ward') + '</span><span>🌬️ 기동 ' + treePointsOf('wind') + '/' + treeMaxOf('wind') + '</span>';
+  skillTotalsEl.innerHTML = '<span>모험가 Lv ' + progress.level + '</span><span>누적 SP ' + progress.totalSp + '</span><span>⚔️ 검술 ' + treePointsOf('blade') + '/' + treeMaxOf('blade') + '</span><span>⚔️ 수호 ' + treePointsOf('ward') + '/' + treeMaxOf('ward') + '</span><span>🌬️ 기동 ' + treePointsOf('wind') + '/' + treeMaxOf('wind') + '</span>';
   let html = '';
   SKILL_TREES.forEach(function (tree) {
     html += '<div class="treeCol"><div class="treeHead">' + tree.icon + ' ' + tree.name + ' <small>' + treePointsOf(tree.id) + '/' + treeMaxOf(tree.id) + '</small></div>';
@@ -6128,7 +6141,7 @@ function tryBuySkill(id) {
   recalcStats(); saveProgressSoon(); refreshSPHud(); renderSkillTree(); sfx('unlock');
   const el = skillTreesEl.querySelector('[data-node="' + id + '"]'); if (el) el.classList.add('pop');
   if (id === 'b3') showBanner('초승달 검기 해금!', '[{skill1Long}] 키로 거대한 초승달 검기를 날려보세요', 2.6);
-  else if (id === 'p2') showBanner('✈️ 공중 패링 해금!', '공중에서도 방어({guard})나 칼날 클래시({attack})로 맞받아치기 — 성공 시 짧은 히트스톱 + 체공 + 소폭 재도약', 3.0);
+  else if (id === 'p2') showBanner('✈️ 공중 패링 보강!', '공중 방어({guard})·칼날 클래시({attack}) 성공 시 히트스톱 + 체공 + 소폭 재도약(vy 6.5 · 이중 도약 리셋) — 공중 방어·점프 패링 자체는 처음부터 가능', 3.0);
   else if (id === 'm4') showBanner('폭풍 회전 참격 · 천공 낙하 강타 해금!', '[{skill2Long}] 회전 참격 · [{skill3Long}] 낙하 강타', 2.6);
   else if (id === 'b4') showBanner('만월의 검기!', '초승달 검기 3갈래 + 폭발', 2.2);
   else if (id === 'b5') showBanner('성광 메테오 해금!', '[{skill4Long}] 키로 하늘에서 성광 운석을 소환해 광역 폭발', 2.6);
@@ -6774,7 +6787,7 @@ function fmtKeys(text) {
 const TITLE_LEGEND_TPL = '' +
   '<span>이동 <b>{move} / 조이스틱</b></span>' +
   '<span>공격·점공·맞받아치기 <b>{attack} / ⚔️</b></span>' +
-  '<span>방어(가드) <b>{guard} / 🛡️</b></span>' +
+  '<span>검으로 막기(가드) <b>{guard} / ⚔️</b></span>' +
   '<span>점프·활공 <b>{jump} (길게) / 🪶</b></span>' +
   '<span>대시·구르기 <b>{roll} / 🌀</b></span>' +
   '<span>마법 <b>{magic} / ✨</b></span>' +
@@ -6785,7 +6798,7 @@ const TITLE_LEGEND_TPL = '' +
   '<span>월드맵 <b>{map} / 🗺️</b></span>' +
   '<span>탐험 일지 <b>{journal} / 📖</b></span>' +
   '<span>가상 패드 <b>🎮 버튼</b></span>' +
-  '<span style="grid-column:1 / -1; justify-content:center; gap:6px; border-color:rgba(255,221,120,.55); background:rgba(255,214,90,.12);"><em style="font-style:normal; white-space:nowrap;">방어 · 클래시 진화</em><b style="white-space:nowrap;">p1 마나 회수 → p2 공중 패링 → p3 반사·충격파 → p4 분노</b><i style="font-style:normal; opacity:.85; font-size:11px; line-height:1.3;">기본은 🛡️ 방어({guard})=공격 1회 무피해 가드 · ⚔️ 칼날 클래시({attack})=공격을 정면으로 맞받아쳐 무피해 + 짧은 경직 · 워프 비석은 {interact}로 상호작용</i></span>' +
+  '<span style="grid-column:1 / -1; justify-content:center; gap:6px; border-color:rgba(255,221,120,.55); background:rgba(255,214,90,.12);"><em style="font-style:normal; white-space:nowrap;">방어 · 클래시 진화</em><b style="white-space:nowrap;">p1 마나 회수 → p2 공중 패링 → p3 반사·충격파 → p4 분노</b><i style="font-style:normal; opacity:.85; font-size:11px; line-height:1.3;">기본은 ⚔️ 검으로 막기({guard})=공격 1회 무피해 가드 · ⚔️ 칼날 클래시({attack})=공격을 정면으로 맞받아쳐 무피해 + 짧은 경직 · 점프 중에도 공중 방어·패링 가능 · 워프 비석은 {interact}로 상호작용</i></span>' +
   '<span style="grid-column:1 / -1; justify-content:center; gap:6px; border-color:rgba(150,230,255,.5); background:rgba(120,200,255,.1);"><em style="font-style:normal; white-space:nowrap;">각성</em><b style="white-space:nowrap;">⚡ 바람의 망토 → 🕊️ 창공의 날개 → ✨ 영혼의 이중 도약</b><i style="font-style:normal; opacity:.82; font-size:11px; line-height:1.3;">바람의 마을(안전 지대)에서 준비하고, 성채 정예 → 설산/산호 수호자 → 사막·버섯·화산 보스를 정화해 봉인을 풀어요</i></span>';
 function refreshKeyPresetUI() {
   const p = keyPreset(), L = p.labels;
@@ -6978,7 +6991,7 @@ const hero = (function buildHero() {
     hairM = toonMat(0x6b4226), capeM = toonMat(0xff6f59, { side: THREE.DoubleSide }),
     bootM = toonMat(0x7a4a2b), gold = toonMat(0xffcf5a), eyeM = toonMat(0x1c2334),
     bladeM = toonMat(0xeaf6ff, { emissive: 0x2c6f9e, emissiveIntensity: 0.35 }),
-    shieldM = toonMat(0x3d7bd4), gripM = toonMat(0x5a3a22), whiteM = basicMat(0xffffff);
+    gripM = toonMat(0x5a3a22), whiteM = basicMat(0xffffff);
   const root = new THREE.Group();
   const spin = new THREE.Group(); spin.position.y = 0.85; root.add(spin);
   const body = new THREE.Group(); body.position.y = -0.85; spin.add(body);
@@ -7039,17 +7052,13 @@ const hero = (function buildHero() {
   const chL = add(head, cheekGeo, cheekM, -0.19, -0.08, 0.235); chL.scale.set(1, 0.6, 0.4); chL.castShadow = false;
   const chR = add(head, cheekGeo, cheekM, 0.19, -0.08, 0.235); chR.scale.set(1, 0.6, 0.4); chR.castShadow = false;
 
-  // left arm + shield
+  // left arm (v11: 방패 제거 — 검만 든 검사, 팔목에는 금장 팔찌만)
   const armGeo = new THREE.CapsuleGeometry(0.088, 0.28, 4, 10);
   const handGeo = new THREE.SphereGeometry(0.105, 10, 8);
   const armL = new THREE.Group(); armL.position.set(-0.37, 1.26, 0); body.add(armL);
   add(armL, armGeo, tunic, 0, -0.2, 0);
   add(armL, handGeo, skin, 0, -0.42, 0);
-  const shield = new THREE.Group(); shield.position.set(-0.13, -0.27, 0.16); armL.add(shield);
-  const shieldDisc = add(shield, new THREE.CylinderGeometry(0.34, 0.34, 0.075, 16), shieldM, 0, 0, 0); shieldDisc.rotation.x = Math.PI / 2;
-  add(shield, new THREE.TorusGeometry(0.34, 0.05, 8, 20), gold, 0, 0, 0.02);
-  const emblem = add(shield, new THREE.OctahedronGeometry(0.11, 0), gold, 0, 0, 0.065); emblem.scale.set(1, 1, 0.35);
-  const shieldGlow = glowSprite(0xffe08a, 1.15, 0); shieldGlow.position.set(0, 0, 0.16); shield.add(shieldGlow);
+  add(armL, new THREE.TorusGeometry(0.1, 0.028, 6, 12), gold, 0, -0.3, 0).rotation.x = Math.PI / 2;
 
   // right arm + sword
   const swingR = new THREE.Group(); swingR.position.set(0.37, 1.26, 0); body.add(swingR);
@@ -7093,7 +7102,7 @@ const hero = (function buildHero() {
   root.add(glider);
 
   scene.add(root);
-  return { root, spin, body, legL, legR, armL, armR, swingR, swordGroup, capePivot, head, swordGlow, shield, shieldGlow, shieldM, emblem, healAura, glider, scarf: scarf, charm: charm };
+  return { root, spin, body, legL, legR, armL, armR, swingR, swordGroup, capePivot, head, swordGlow, healAura, glider, scarf: scarf, charm: charm };
 })();
 const heroRoot = hero.root;
 heroRoot.scale.setScalar(1.1);
@@ -7128,7 +7137,7 @@ const ATTACK_DMG = [7, 7, 12];   /* v5: lowered early base (was 9/9/15) — grow
 const ATTACK_KB = [13, 14, 21];
 const COUNTER_KB = 19;
 const ROLL_DUR = 0.42;
-const PARRY_WINDOW = 0.26;   // seconds after raising the shield
+const PARRY_WINDOW = 0.26;   // seconds after raising the sword (guard window)
 const GUARD_DMG_MULT = 0.35; // normal guard: 65% damage reduction
 const RIPOSTE_WINDOW = 1.4;  // seconds after a perfect parry to launch the riposte
 const RIPOSTE_DASH_T = 0.14; // dash-to-target time
@@ -7161,10 +7170,10 @@ const slashMeshes = [], slashCores = [];
   ];
   specs.forEach(function (sp, i) {
     const main = mk(sp.inner, sp.outer, sp.arc, SLASH_COLORS[i]);
-    main.userData = { t: 0, dur: sp.dur, sc: 1 };
+    main.userData = { t: 0, dur: sp.dur, durBase: sp.dur, sc: 1, op: 0.95 };
     const core = mk(sp.coreIn, sp.coreOut, sp.arc, SLASH_CORE_COLORS[i]);
     core.material.opacity = 0; core.position.y = 1.035; core.renderOrder = 7;
-    core.userData = { t: 0, dur: sp.dur * 0.88, sc: 1 };
+    core.userData = { t: 0, dur: sp.dur * 0.88, durBase: sp.dur * 0.88, sc: 1, op: 1.0 };
     slashMeshes.push(main); slashCores.push(core);
   });
 })();
@@ -7179,8 +7188,8 @@ const airSlash = (function () {
     const mat = new THREE.MeshBasicMaterial({ color: color, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, fog: false });
     const m = new THREE.Mesh(g, mat); m.visible = false; m.position.y = 1.16; m.renderOrder = 6; heroRoot.add(m); return m;
   }
-  const main = mk(0.72, 2.6, 2.55, 0xd8f8ff); main.userData = { t: 0, dur: 0.26 };
-  const core = mk(2.08, 2.68, 2.45, 0xffffff); core.position.y = 1.18; core.renderOrder = 7; core.userData = { t: 0, dur: 0.22 };
+  const main = mk(0.72, 2.6, 2.55, 0xd8f8ff); main.userData = { t: 0, dur: 0.26, durBase: 0.26, sc: 1, op: 0.95 };
+  const core = mk(2.08, 2.68, 2.45, 0xffffff); core.position.y = 1.18; core.renderOrder = 7; core.userData = { t: 0, dur: 0.22, durBase: 0.22, sc: 1, op: 0.95 };
   return { main: main, core: core };
 })();
 const AIR_DUR = 0.30, AIR_HIT = 0.07, AIR_DMG_MULT = 1.08, AIR_RANGE = 3.0, AIR_LUNGE = 6.8;
@@ -7191,11 +7200,16 @@ function startAirAttack() {
   P.lunge.set(Math.sin(P.yaw), 0, Math.cos(P.yaw));
   /* 미세한 체공 보정 — 점공 중 살짝 떠오르며 전진 */
   P.vy = Math.min(Math.max(P.vy, 0) * 0.35 + 1.4, 2.8);
+  const u = combatUpgradeLevel();
+  const sc0 = 0.7 + u * 0.115, op0 = 0.6 + u * 0.12, durMul = 0.85 + u * 0.06;
   const s = airSlash.main, c = airSlash.core;
-  s.visible = true; c.visible = true; s.material.opacity = 0.95; c.material.opacity = 0.95; s.userData.t = 0; c.userData.t = 0;
+  s.visible = true; c.visible = true; s.userData.t = 0; c.userData.t = 0;
+  s.userData.sc = sc0; c.userData.sc = sc0; s.userData.op = op0; c.userData.op = Math.min(1, op0 + 0.05);
+  s.userData.dur = s.userData.durBase * durMul; c.userData.dur = c.userData.durBase * durMul;
+  s.material.opacity = op0; c.material.opacity = c.userData.op; s.scale.set(sc0, 1, sc0); c.scale.set(sc0, 1, sc0);
   s.rotation.set(-0.46, 0, -2.1); c.rotation.set(-0.46, 0, -2.1);
   sfx('bladewave'); tone(880, 1320, 0.1, 0.06, 'triangle');
-  spawnFxRing(new THREE.Vector3(P.pos.x, P.pos.y + 0.3, P.pos.z), { color: 0xd8f8ff, r0: 0.3, r1: 1.8, dur: 0.22, yOff: 0, opacity: 0.7 });
+  spawnFxRing(new THREE.Vector3(P.pos.x, P.pos.y + 0.3, P.pos.z), { color: 0xd8f8ff, r0: 0.3, r1: 0.9 + u * 0.3, dur: 0.2, yOff: 0, opacity: 0.4 + u * 0.1 });
   return true;
 }
 function doAirHit() {
@@ -7310,16 +7324,27 @@ function startAttack(step) {
   dir.normalize(); P.lunge.copy(dir);
   P.targetYaw = Math.atan2(dir.x, dir.z); P.yaw = P.targetYaw;
   hideSlashes();
+  /* v11: 연출 성장 곡선 — 기본(투자 0)은 짧고 작고 담백하게, 스킬·유물 투자에 따라 궤적이 길고 밝고 오래 남는다 */
+  const u = combatUpgradeLevel();
+  const sc0 = 0.68 + u * 0.12, op0 = 0.58 + u * 0.125, durMul = 0.84 + u * 0.055;
   const s = slashMeshes[step];
   s.material.color.setHex(SLASH_COLORS[step]);
-  s.visible = true; s.userData.t = 0; s.userData.sc = 1; s.material.opacity = 0.95; s.scale.set(1, 1, 1);
+  s.visible = true; s.userData.t = 0; s.userData.sc = sc0; s.userData.op = op0; s.userData.dur = s.userData.durBase * durMul; s.material.opacity = op0; s.scale.set(sc0, 1, sc0);
   s.rotation.y = sweepAngle(step, 0);
   const c = slashCores[step];
   c.material.color.setHex(SLASH_CORE_COLORS[step]);
-  c.visible = true; c.userData.t = 0; c.userData.sc = 1; c.material.opacity = 1.0; c.scale.set(1, 1, 1);
+  c.visible = true; c.userData.t = 0; c.userData.sc = sc0; c.userData.op = Math.min(1, op0 + 0.06); c.userData.dur = s.userData.dur * 0.88; c.material.opacity = c.userData.op; c.scale.set(sc0, 1, sc0);
   c.rotation.y = s.rotation.y;
   sfx(step === 2 ? 'slash3' : step === 1 ? 'slash2' : 'slash1');
-  if (step === 2) { spawnDust(P.pos, 6, 0.9); spawnFxRing(new THREE.Vector3(P.pos.x, floorY(P.pos.x, P.pos.z), P.pos.z), { color: 0xffe6a0, r0: 0.4, r1: 2.6, dur: 0.3, yOff: 0.1, opacity: 0.7 }); }
+  if (step === 2 && u >= 1) {
+    spawnDust(P.pos, 4 + u, 0.9);
+    spawnFxRing(new THREE.Vector3(P.pos.x, floorY(P.pos.x, P.pos.z), P.pos.z), { color: 0xffe6a0, r0: 0.4, r1: 1.6 + u * 0.5, dur: 0.28, yOff: 0.1, opacity: 0.42 + u * 0.1 });
+  }
+  /* 투자 단계가 높으면(2+) 발도마다 검기 파동(잔상 링)이 붙는다 */
+  if (u >= 2) {
+    const rr = step === 2 ? 2.2 : 1.7;
+    spawnFxRing(new THREE.Vector3(P.pos.x + Math.sin(P.yaw) * 0.5, P.pos.y + 0.9, P.pos.z + Math.cos(P.yaw) * 0.5), { color: SLASH_COLORS[step], r0: 0.45, r1: rr + (u - 2) * 0.35, dur: 0.2, yOff: 0.05, opacity: 0.35 + (u - 2) * 0.1 });
+  }
 }
 function doAttack() {
   if (!state.started || P.state === 'dead') return false;
@@ -7510,12 +7535,30 @@ function doRiposteHit() {
   updateParryHUD(true);
 }
 
-/* ------------------------------ shield guard & parry ------------------------------ */
+/* ------------------------------ sword guard & parry ------------------------------ */
+/* v11: 패링·칼날 클래시 공통 강한 넉백 — 맞아낸 몬스터(근접 몹·보스)를 뒤로 확 밀어내고 충격파 링·스파크를 터뜨린다 */
+function parryKnockback(e, power, fxColor) {
+  if (!e || !e.alive || e.kind === 'dummy') return 0;
+  const dx = e.pos.x - P.pos.x, dz = e.pos.z - P.pos.z, d = Math.hypot(dx, dz) || 1e-4;
+  const nx = dx / d, nz = dz / d;
+  const kf = power * (e.kind === 'boss' ? 0.42 : 1);
+  e.kb.x += nx * kf; e.kb.z += nz * kf;
+  /* v11: 충격파·파편 연출은 투자 단계(0~3)에 따라 커진다(은색·청백만, 불꽃 스파크 없음) */
+  const u = combatUpgradeLevel();
+  const big = e.kind === 'boss' ? 1.5 : e.kind === 'guardian' ? 1.15 : 1;
+  const cy = e.kind === 'boss' ? 2.2 : e.kind === 'guardian' ? 1.5 : e.kind === 'wolf' ? 0.9 : 0.7;
+  const col = fxColor || 0xdff2ff;
+  spawnFxRing(new THREE.Vector3(e.pos.x, e.pos.y + 0.08, e.pos.z), { color: col, r0: 0.3, r1: (1.7 + u * 0.5) * big, dur: 0.26 + u * 0.02, yOff: 0.1, opacity: 0.68 + u * 0.09 });
+  if (u >= 1) spawnFxRing(new THREE.Vector3(e.pos.x, e.pos.y + 0.1, e.pos.z), { color: 0xffffff, r0: 0.2, r1: (1.05 + u * 0.42) * big, dur: 0.2, yOff: 0.12, opacity: 0.65 + u * 0.07, delay: 0.03 });
+  spawnBurst(new THREE.Vector3(e.pos.x, e.pos.y + cy, e.pos.z), col, 5 + u * 3, 3.8 + u * 0.9, { grav: 0.4, size: 1.0 + u * 0.12 });
+  spawnHitSparks(new THREE.Vector3(e.pos.x, e.pos.y + cy, e.pos.z), new THREE.Vector3(nx, 0, nz), col, 4 + u * 2);
+  if (u >= 1) spawnDust(e.pos, 3 + u * 2, (e.kind === 'boss' ? 1.6 : 1.0) * (0.8 + u * 0.08));
+  return kf;
+}
 function doGuard() {
   if (!state.started || P.state === 'dead') return;
-  /* v9: 전용 방어(가드) — 기본은 순수 방어만. 공중 방어는 스킬 p2+ 또는 후반 기동·수호 유물(SK.airParry)로 해금 */
+  /* v9/v11: 전용 방어(가드) — 지상·공중(점프 중) 모두 기본 해금. 공중 방어/패링 성공 시 체공·재도약 보너스는 p2+ (SK.airParry) */
   if (!P.grounded) {
-    if (!SK.airParry) return;
     if (P.state !== 'move' && P.state !== 'guard') return;
   }
   if (P.state === 'roll' || P.state === 'cast' || P.state === 'hurt' || P.state === 'riposte' || P.state === 'heal' || P.state === 'whirl' || P.state === 'slam') return;
@@ -7647,19 +7690,22 @@ function nearestEnemy(pos) {
 }
 
 function spawnGuardSpark(hitPos) {
-  /* v9: 순수 방어(가드) 전용 — 담백한 금속 '챙' 스파크. 과장된 보상 연출 없음 */
-  spawnFxRing(hitPos, { color: 0xbfe4ff, r0: 0.15, r1: 1.7, dur: 0.26, yOff: 0.0, opacity: 0.9 });
-  spawnBurst(hitPos, 0xcfe8ff, 12, 6.2, { grav: 0, size: 1.25 });
-  spawnHitSparks(hitPos, new THREE.Vector3(Math.sin(P.yaw), 0, Math.cos(P.yaw)), 0xbfe4ff, 10);
-  spawnP(hitPos.x, hitPos.y, hitPos.z, 0, 0, 0, 0.16, 6.5, 0xffffff, 0, 0, 0.9);
+  /* v9/v11: 검으로 막기(가드) 전용 — 은색·청백 금속 충격(불꽃 스파크 없음). 투자 단계(0~3)에 따라 파동·파편이 커진다 */
+  const u = combatUpgradeLevel();
+  spawnFxRing(hitPos, { color: 0xbfe4ff, r0: 0.15, r1: 1.0 + u * 0.3, dur: 0.24 + u * 0.015, yOff: 0.0, opacity: 0.62 + u * 0.1 });
+  spawnBurst(hitPos, 0xcfe8ff, 5 + u * 3, 3.8 + u * 1.0, { grav: 0, size: 1.0 + u * 0.1 });
+  spawnHitSparks(hitPos, new THREE.Vector3(Math.sin(P.yaw), 0, Math.cos(P.yaw)), 0xbfe4ff, 4 + u * 2);
+  if (u >= 1) spawnFxRing(hitPos, { color: 0xffffff, r0: 0.1, r1: 0.65 + u * 0.25, dur: 0.18, yOff: 0.02, delay: 0.02, opacity: 0.5 + u * 0.08 });
+  if (u >= 1) spawnP(hitPos.x, hitPos.y, hitPos.z, 0, 0, 0, 0.15, 4.5 + u * 0.8, 0xffffff, 0, 0, 0.7 + u * 0.07);
 }
 
 function perfectParry(srcPos, dmg, kb, opts) {
-  /* v9: 전용 키(K·L·F / 🛡️) = 순수 방어(가드).
+  /* v9/v11: 전용 키(K·L·F / ⚔️) = 검으로 막기(가드).
      타이밍 창 안에서 적 공격 1회를 무피해로 막아낸다. 기본 보상은 없다(마나·긴 경직·자동 반격·충격파 없음).
-     성장(p1~p4)으로 방어 마나 회수(+4) · 공중 방어 체공/재도약 · 반사 피해 강화가 단계적으로 열린다. */
+     공중 방어(점프 중)도 처음부터 가능하고, p1~p4 성장으로 방어 마나 회수(+4) · 공중 방어 체공/재도약 보너스 · 반사 피해 강화가 단계적으로 열린다. */
   opts = opts || {};
-  const airGuard = (!P.grounded || P.guardAir) && SK.airParry;   /* v9: 공중 방어 — 후반 해금 */
+  const airGuard = (!P.grounded || P.guardAir);       /* v11: 공중 방어 - 기본 해금 */
+  const airBonus = airGuard && SK.airParry;          /* p2+/유물: 히트스톱 + 체공 + 소폭 재도약(vy 6.5) + 이중 도약 리셋 */
   P.parryUsed = true; P.invuln = 0.5; P.parryFlash = 0.42;
   P.parryStreak = (state.realTime - stats.lastParryT < 3.5) ? P.parryStreak + 1 : 1;
   stats.lastParryT = state.realTime;
@@ -7677,20 +7723,40 @@ function perfectParry(srcPos, dmg, kb, opts) {
     P.mana = Math.min(P.maxMana, P.mana + SK.guardManaGain);
     popup('+' + SK.guardManaGain + ' 마나', P.pos.clone().add(new THREE.Vector3(0, 2.6, 0)), 'mana');
   }
+  /* v11: 타이밍 칼 막기 성공 — 근접 공격자(몹·보스)를 뚜렷하게 뒤로 밀어내고 짧게 경직시킨다. 투사체(opts.orb)는 아래에서 반사만. */
+  {
+    const srcE = opts.src && opts.src.alive ? opts.src : null;
+    if (srcE && !opts.orb && srcE.kind !== 'dummy') {
+      const sd = Math.hypot(srcE.pos.x - P.pos.x, srcE.pos.z - P.pos.z);
+      const reach = srcE.kind === 'boss' ? 8.5 : 6.5;
+      if (sd <= reach) {
+        stunEnemy(srcE, srcE.kind === 'boss' ? 0.42 : 0.55, P.pos);
+        parryKnockback(srcE, 16, 0xbfe4ff);   /* 은색·청백 충격파 + 강한 후방 밀어내기 (불꽃 스파크 없음 — 불꽃은 클래시 전용) */
+        sfx('knock'); state.camShake = Math.max(state.camShake, 0.45);
+        stats.parryKnockbacks = (stats.parryKnockbacks || 0) + 1;
+      }
+    }
+  }
   updateParryHUD(true);
   if (airGuard) {
-    /* 공중 방어 — 짧은 히트스톱 + 체공(air hang) + 소폭 재도약(점프 높이 리셋, 이중 도약 리셋) */
     stats.airParries = (stats.airParries || 0) + 1;
-    P.guardAir = false;
-    P.state = 'move'; P.stateT = 0;
-    P.grounded = false; P.gliding = false; P.airTime = 0; P.usedDoubleJump = false;
-    P.vy = Math.max(P.vy, 6.6);
-    P.airHangT = 0.34;
-    P.vel.multiplyScalar(0.2);
-    state.hitstop = Math.max(state.hitstop, 0.14);
-    P.invuln = Math.max(P.invuln, 0.55);
-    spawnFxRing(new THREE.Vector3(P.pos.x, P.pos.y + 0.1, P.pos.z), { color: 0x9fe8ff, r0: 0.4, r1: 3.2, dur: 0.34, yOff: 0.05, opacity: 0.85 });
-    spawnBurst(new THREE.Vector3(P.pos.x, P.pos.y + 0.9, P.pos.z), 0xbfe8ff, 12, 5.2, { grav: 0.3, size: 1.25 });
+    if (airBonus) {
+      /* v11: p2+/유물 해금 보너스 — 짧은 히트스톱 + 체공(air hang) + 소폭 재도약(vy 6.5, 이중 도약 리셋) */
+      P.guardAir = false;
+      P.state = 'move'; P.stateT = 0;
+      P.grounded = false; P.gliding = false; P.airTime = 0; P.usedDoubleJump = false;
+      P.vy = Math.max(P.vy, 6.5);
+      P.airHangT = 0.34;
+      P.vel.multiplyScalar(0.2);
+      state.hitstop = Math.max(state.hitstop, 0.14);
+      P.invuln = Math.max(P.invuln, 0.55);
+      spawnFxRing(new THREE.Vector3(P.pos.x, P.pos.y + 0.1, P.pos.z), { color: 0x9fe8ff, r0: 0.4, r1: 3.2, dur: 0.34, yOff: 0.05, opacity: 0.85 });
+      spawnBurst(new THREE.Vector3(P.pos.x, P.pos.y + 0.9, P.pos.z), 0xbfe8ff, 12, 5.2, { grav: 0.3, size: 1.25 });
+    } else {
+      /* v11: 기본 공중 방어 — 무피해만, 반등·체공 보너스 없음 */
+      P.guardAir = false;
+      P.invuln = Math.max(P.invuln, 0.35);
+    }
   }
   /* 투사체(마력구)는 튕겨낸다 — 기본 반사, p2~p4에서 반사 피해가 커진다 */
   if (opts.orb && opts.orb.alive) reflectOrb(opts.orb, opts.src && opts.src.alive ? opts.src : null);
@@ -7704,29 +7770,34 @@ const CLASH_HITSTOP = 0.12;    /* 짧은 '챙!' 히트스톱 */
 const CLASH_LOCK = 0.22;       /* 한 번의 휘두르기에서 연속 클래시 방지 */
 
 function spawnClashBurst(hitPos) {
-  /* v9: 칼날 클래시 — 백금/황금 십자 스파크. 전용 방어(파란 스파크)보다 선명한 금속성 '챙!' */
+  /* v9/v11: 칼날 클래시 — 백금/황금 십자 스파크(불꽃 스파크는 클래시 전용).
+     기본(투자 0)은 절제된 소규모 섬광, 스킬·유물 투자(combatUpgradeLevel 0~3)에 따라 광선·불꽃·링이 단계적으로 커지고 화려해진다. */
+  const u = combatUpgradeLevel();
   const yaw = P.yaw, fx = Math.sin(yaw), fz = Math.cos(yaw), cx = Math.cos(yaw), cz = -Math.sin(yaw);
   /* 십자 축(전후 · 좌우 · 상하)으로 곧게 뻗는 백금 광선 */
-  for (let k = 0; k < 8; k++) {
-    const s = (k % 2 ? 1 : -1) * (0.55 + k * 0.1);
-    const col = k % 3 === 0 ? 0xffe27a : 0xf2f8ff;
-    spawnP(hitPos.x, hitPos.y, hitPos.z, fx * s * 26, 0, fz * s * 26, 0.26, 1.55, col, 0, 3.4, 1);
-    spawnP(hitPos.x, hitPos.y, hitPos.z, cx * s * 26, 0, cz * s * 26, 0.26, 1.55, col, 0, 3.4, 1);
-    spawnP(hitPos.x, hitPos.y, hitPos.z, 0, s * 22, 0, 0.24, 1.45, col, 0, 3.4, 1);
+  const rays = 2 + u * 2;                       /* 2 → 4 → 6 → 8 */
+  for (let k = 0; k < rays; k++) {
+    const s = (k % 2 ? 1 : -1) * (0.42 + k * 0.085 + u * 0.02);
+    const col = (k % 3 === 0 && u >= 1) ? 0xffe27a : 0xf2f8ff;
+    const pw = 15 + u * 4;
+    spawnP(hitPos.x, hitPos.y, hitPos.z, fx * s * pw, 0, fz * s * pw, 0.22 + u * 0.015, 1.15 + u * 0.14, col, 0, 3.4, 1);
+    spawnP(hitPos.x, hitPos.y, hitPos.z, cx * s * pw, 0, cz * s * pw, 0.22 + u * 0.015, 1.15 + u * 0.14, col, 0, 3.4, 1);
+    if (u >= 2) spawnP(hitPos.x, hitPos.y, hitPos.z, 0, s * (14 + u * 3), 0, 0.2 + u * 0.02, 1.05 + u * 0.13, col, 0, 3.4, 1);
   }
-  /* 대각선 황금 불꽃 + 백금 파편 */
-  for (let i = 0; i < 16; i++) {
-    const a = (i / 16) * TAU + 0.2;
-    const sp = rand(7, 14);
-    spawnP(hitPos.x, hitPos.y, hitPos.z, Math.cos(a) * sp, rand(-2.4, 4.2), Math.sin(a) * sp, rand(0.2, 0.42), rand(0.9, 1.6), i % 3 === 0 ? 0xffd45a : 0x9fdcff, 4.0, 3.0, 1);
+  /* 대각선 황금 불꽃 + 백금 파편 (클래시 전용 불꽃 스파크) */
+  const diag = 3 + u * 4;                       /* 3 → 7 → 11 → 15 */
+  for (let i = 0; i < diag; i++) {
+    const a = (i / diag) * TAU + 0.2;
+    const sp = rand(3.5 + u * 1.2, 6.5 + u * 2.6);
+    spawnP(hitPos.x, hitPos.y, hitPos.z, Math.cos(a) * sp, rand(-2.0, 2.6 + u * 0.6), Math.sin(a) * sp, rand(0.18 + u * 0.01, 0.32 + u * 0.04), rand(0.75 + u * 0.05, 1.25 + u * 0.12), i % 3 === 0 ? 0xffd45a : 0x9fdcff, 4.0, 3.0, 1);
   }
-  spawnBurst(hitPos, 0xffe27a, 18, 8.6, { grav: 0, size: 1.45 });
-  spawnBurst(hitPos, 0xffffff, 10, 5.6, { grav: 0, size: 1.25 });
+  if (u >= 1) spawnBurst(hitPos, 0xffe27a, 4 + u * 4, 4.4 + u * 1.5, { grav: 0, size: 1.05 + u * 0.14 });
+  if (u >= 2) spawnBurst(hitPos, 0xffffff, 2 + u * 2, 3.2 + u * 0.9, { grav: 0, size: 1.0 + u * 0.1 });
   /* 팽창 링 + 중앙 섬광 */
-  spawnFxRing(hitPos, { color: 0xffe27a, r0: 0.18, r1: 3.3, dur: 0.3, yOff: 0.0, opacity: 0.95 });
-  spawnFxRing(hitPos, { color: 0xf4fbff, r0: 0.12, r1: 2.0, dur: 0.22, yOff: 0.02, delay: 0.02, opacity: 1 });
-  spawnP(hitPos.x, hitPos.y, hitPos.z, 0, 0, 0, 0.2, 9.0, 0xffffff, 0, 0, 0.95);
-  spawnP(hitPos.x, hitPos.y, hitPos.z, 0, 0, 0, 0.16, 6.0, 0xffe9a8, 0, 0, 0.85);
+  spawnFxRing(hitPos, { color: 0xffe27a, r0: 0.16, r1: 1.25 + u * 0.7, dur: 0.24 + u * 0.02, yOff: 0.0, opacity: 0.6 + u * 0.115 });
+  if (u >= 2) spawnFxRing(hitPos, { color: 0xf4fbff, r0: 0.12, r1: 1.0 + u * 0.35, dur: 0.2, yOff: 0.02, delay: 0.02, opacity: 0.85 });
+  spawnP(hitPos.x, hitPos.y, hitPos.z, 0, 0, 0, 0.16 + u * 0.012, 4.2 + u * 1.6, 0xffffff, 0, 0, 0.7 + u * 0.08);
+  if (u >= 3) spawnP(hitPos.x, hitPos.y, hitPos.z, 0, 0, 0, 0.14, 4.4, 0xffe9a8, 0, 0, 0.8);
 }
 
 function playerSlashActive() {
@@ -7787,7 +7858,8 @@ function swordClash(srcPos, srcEnemy, opts) {
   opts = opts || {};
   P.clashLockT = state.realTime + CLASH_LOCK;
   const airborne = P.state === 'airattack' || !P.grounded;
-  const airClash = airborne && SK.airParry;       /* 후반 해금: 공중 맞받아치기 → 체공·재도약 */
+  const airClash = airborne;                      /* v11: 공중 칼날 클래시(점프 패링) - 기본 해금 */
+  const airBonus = airborne && SK.airParry;       /* p2+/유물 보너스: 체공·소폭 재도약(vy 6.4)·이중 도약 리셋 */
   P.invuln = Math.max(P.invuln, 0.5);
   P.parryFlash = 0.42;
   stats.clashes = (stats.clashes || 0) + 1;
@@ -7806,9 +7878,9 @@ function swordClash(srcPos, srcEnemy, opts) {
     popup('+' + SK.clashManaGain + ' 마나', P.pos.clone().add(new THREE.Vector3(0, 2.62, 0)), 'mana');
   }
   updateParryHUD(true);
-  if (airClash) {
-    /* 공중 맞받아치기 — 짧은 히트스톱 + 체공 + 소폭 재도약(이중 도약 리셋) */
-    stats.airClashes = (stats.airClashes || 0) + 1;
+  if (airClash) stats.airClashes = (stats.airClashes || 0) + 1;
+  if (airBonus) {
+    /* v11: p2+/유물 보너스 — 짧은 히트스톱 + 체공 + 소폭 재도약(이중 도약 리셋) */
     P.state = 'move'; P.stateT = 0;
     P.grounded = false; P.gliding = false; P.airTime = 0; P.usedDoubleJump = false;
     P.vy = Math.max(P.vy, 6.4);
@@ -7823,7 +7895,7 @@ function swordClash(srcPos, srcEnemy, opts) {
   if (srcEnemy && srcEnemy.alive && srcEnemy.kind !== 'dummy' && !opts.orb) {
     const d = Math.hypot(srcEnemy.pos.x - P.pos.x, srcEnemy.pos.z - P.pos.z);
     if (d <= clashReachOf(srcEnemy) + 0.15) {
-      /* 짧은 경직 + 반동 (자동 보너스 대미지 없음 — 후속타는 플레이어가 직접) */
+      /* 짧은 경직 + 반동 (자동 보너스 대미지 없음 — 후속타는 플레이어가 직접). v11: 칼날 클래시는 할로우 나이트처럼 무효화+스파크+짧은 경직만, 적을 밀어내지 않는다(넉백은 가드 패링 몫) */
       stunEnemy(srcEnemy, SK.clashStagger || 0.45, P.pos);
       if (progress.relics.frost) {
         /* ❄️ 서리 심장(유물): 클래시 시 적을 냉기로 더 오래 묶는다 */
@@ -7851,9 +7923,9 @@ function guardedHit(dmg, srcPos, kb, opts) {
   const nx = dx / d, nz = dz / d;
   P.hurtKb.set(nx * kb * 0.5, 0, nz * kb * 0.5);
   moveEntity(P.pos, nx * 0.32, nz * 0.32, P.radius);
-  const shieldPos = new THREE.Vector3(P.pos.x + nx * -0.55, P.pos.y + 1.15, P.pos.z + nz * -0.55);
+  const guardPos = new THREE.Vector3(P.pos.x + nx * -0.55, P.pos.y + 1.15, P.pos.z + nz * -0.55);
   if (P.stamina <= 0) {
-    // guard break: shields down, heavy damage + stagger
+    // guard break: sword knocked aside, heavy damage + stagger
     P.stamina = 0;
     const heavy = Math.max(1, Math.round(dmg * 0.75));
     P.hp = Math.max(0, P.hp - heavy);
@@ -7864,8 +7936,8 @@ function guardedHit(dmg, srcPos, kb, opts) {
     sfx('guardbreak'); flashBar(staminaBar);
     popup('가드 브레이크!', P.pos.clone().add(new THREE.Vector3(0, 2.4, 0)), 'hurt');
     state.camShake = Math.max(state.camShake, 0.55); state.hitstop = Math.max(state.hitstop, 0.06);
-    spawnBurst(shieldPos, 0xffd27a, 18, 5.5, { size: 1.35 });
-    spawnHitSparks(shieldPos, new THREE.Vector3(-nx, 0, -nz), 0xffd27a, 10);
+    spawnBurst(guardPos, 0xffd27a, 18, 5.5, { size: 1.35 });
+    spawnHitSparks(guardPos, new THREE.Vector3(-nx, 0, -nz), 0xffd27a, 10);
     hideSlashes();
     if (P.hp <= 0) die();
     return true;
@@ -7878,8 +7950,8 @@ function guardedHit(dmg, srcPos, kb, opts) {
   cameraPunch(new THREE.Vector3(-nx, 0, -nz), 0.3);
   sfx('guardhit');
   popup('-' + reduced, P.pos.clone().add(new THREE.Vector3(0, 1.95, 0)), 'hurt');
-  spawnBurst(shieldPos, 0x9fd8ff, 12, 4.0, { size: 1.15 });
-  spawnHitSparks(shieldPos, new THREE.Vector3(-nx, 0, -nz), 0xbfe4ff, 9);
+  spawnBurst(guardPos, 0x9fd8ff, 12, 4.0, { size: 1.15 });
+  spawnHitSparks(guardPos, new THREE.Vector3(-nx, 0, -nz), 0xbfe4ff, 9);
   spawnFxRing(new THREE.Vector3(P.pos.x, floorY(P.pos.x, P.pos.z), P.pos.z), { color: 0x9fd8ff, r0: 0.3, r1: 2.0, dur: 0.25, yOff: 0.12, opacity: 0.7 });
   updateHearts();
   if (P.hp <= 0) { P.hp = 0; updateHearts(); die(); }
@@ -7902,7 +7974,7 @@ function damagePlayer(dmg, srcPos, kb, opts) {
   if (P.invuln > 0) return false;
   // ---- v9: 칼날 클래시 — 공격(J·Z/⚔️) 휘두르는 중 적 공격/마력구와 정면 충돌하면 피해를 씹어내고 '챙!' 튕겨낸다 ----
   if (canSwordClash(srcPos, opts)) return swordClash(srcPos, opts.src && opts.src.alive ? opts.src : null, opts);
-  // ---- shield: guard window -> pure guard block (no reward), otherwise chip guard ----
+  // ---- sword guard: guard window -> pure guard block (no reward), otherwise chip guard ----
   if (P.state === 'guard') {
     const sinceRaise = state.realTime - P.guardStart;
     if (sinceRaise <= parryWindowNow(P.pos.x, P.pos.z) && !P.parryUsed) return perfectParry(srcPos, dmg, kb, opts);
@@ -8749,9 +8821,10 @@ function enemyMove(e, mx, mz, rad) {
    v6: 지역별 난이도 곡선 · 안전 구역 · 어그로 '!' 경고 헬퍼
    ============================================================ */
 const DIFF = {
-  early: { key: 'early', label: '초반', windup: 0.80, parry: 0.12, dmg: 1.0 },
-  mid: { key: 'mid', label: '중반', windup: 0.52, parry: 0.05, dmg: 1.1 },
-  late: { key: 'late', label: '후반', windup: 0.34, parry: -0.02, dmg: 1.2 }
+  /* v11: 모든 적 공격 100% 사전 예고 — 초반 0.86s(0.75~0.95 범위), 중반 0.62s, 후반 0.50s */
+  early: { key: 'early', label: '초반', windup: 0.86, parry: 0.12, dmg: 1.0 },
+  mid: { key: 'mid', label: '중반', windup: 0.62, parry: 0.05, dmg: 1.1 },
+  late: { key: 'late', label: '후반', windup: 0.50, parry: -0.02, dmg: 1.2 }
 };
 function zoneDiffAt(x, z) {
   if (Math.hypot(x, z) < 112) return DIFF.early;
@@ -9260,7 +9333,7 @@ function updateSlime(e, dt) {
     if (e.hopT <= 0 && e.dashState === 0 && e.alertT <= 0) {
       e.hopCd -= dt;
       e.atkCd -= dt;
-      if (e.aggro && e.atkCd <= 0 && dp < 7.2 && dp > 1.3 && e.touchCd <= 0 && P.state !== 'dead') {
+      if (e.aggro && e.atkCd <= 0 && dp < 7.2 && dp > 0.95 && e.touchCd <= 0 && P.state !== 'dead') {
         // wind up a dash attack: crouch + red ground ring + dash LANE telegraph
         e.dashState = 1; e.dashT = e.windupDur;
         const fy0 = entFloor(e, e.pos.x, e.pos.z);
@@ -9282,11 +9355,7 @@ function updateSlime(e, dt) {
     }
   }
   if (e.touchCd > 0) e.touchCd -= dt;
-  if (!stunned && e.dashState !== 2 && !pSafe && state.started && dp < e.radius + 0.58 && e.touchCd <= 0 && P.state !== 'dead') {
-    const hit = damagePlayer(Math.round(2 * e.diff.dmg), e.pos, 4.5, { src: e, atk: 'touch' });
-    e.touchCd = hit ? 0.9 : 0.3;
-    if (hit) { e.hopT = 0; e.kb.set(-dx / dp * 3.4, 0, -dz / dp * 3.4); e.landSquash = 0.2; }
-  }
+  /* v11: 몸통 접촉(touch) 피해 제거 — 슬라임의 유일한 공격은 예고(0.86s 움츠림 + 붉은 링·돌진 궤적) 후 돌진뿐이다 */
   e.pos.y += (entFloor(e, e.pos.x, e.pos.z) - e.pos.y) * Math.min(1, dt * 12);
   e.group.position.copy(e.pos);
   e.group.rotation.y = e.yaw;
@@ -9993,10 +10062,13 @@ function updateBoss(e, dt) {
   e.swordGlow.material.opacity = 0.3; e.swordGlow.scale.setScalar(2.0);
   const dx = P.pos.x - e.pos.x, dz = P.pos.z - e.pos.z; const dp = Math.hypot(dx, dz) || 1;
   const toYaw = Math.atan2(dx, dz);
-  /* v6: 지역 난이도 곡선 — 성소 예고 시간이 초반엔 넉넉(×1.9), 후반엔 짧고 빠르게(×0.81) */
+  /* v6/v11: 지역 난이도 곡선 — 예고·텔레그래프 시간이 초반엔 넉넉(×~2.0), 후반엔 짧고 빠르게(×~1.2).
+     v11 수정: stateT가 예고 중에 더 빠르게 흘러 예고가 짧아지던 역방향 버그를 고쳐(0.42/diff.windup),
+     실제 예고 시간 = 예고 상태 길이 × diff.windup/0.42 (= _tgS)가 되고 링/궤적 지속 시간(dur × _tgS)과 정확히 일치한다. */
+  const _tgS = e.diff ? (e.diff.windup / 0.42) : 1;
   {
-    const _tele = e.state === 'wake' || ((e.state === 'sweep' || e.state === 'slam' || e.state === 'charge' || e.state === 'orbs') && e.stateT < 0.74);
-    e.stateT += dt * (_tele && e.diff ? (e.diff.windup / 0.42) : 1);
+    const _tele = (e.state === 'sweep' || e.state === 'slam' || e.state === 'charge' || e.state === 'orbs') && e.stateT < 0.74;
+    e.stateT += dt * (_tele && e.diff ? (1 / _tgS) : 1);
   }
   /* leash: reset the boss when the player leaves the arena or falls */
   if (e.state !== 'dormant' && e.state !== 'wake' && (dp > 82 || Math.abs(P.pos.y - e.pos.y) > 20 || P.state === 'dead')) {
@@ -10058,22 +10130,22 @@ function updateBoss(e, dt) {
         e.orbCd -= dt;
         if (e.orbCd <= 0 && dp > 3.5) {
           e.state = 'orbs'; e.stateT = 0; e.orbFired = false; sfx('tele');
-          spawnTelegraph({ x: e.pos.x, z: e.pos.z, y: e.pos.y + 0.1, radius: 2.1, dur: 0.55, color: 0xffb21e });
+          spawnTelegraph({ x: e.pos.x, z: e.pos.z, y: e.pos.y + 0.1, radius: 2.1, dur: 0.55 * _tgS, color: 0xffb21e });
           break;
         }
       }
       if (e.atkCd <= 0) {
         if (dp < 4.4) {
           e.state = 'sweep'; e.stateT = 0; e.hitDone = false; e.hitDone2 = false; sfx('chargeup'); sfx('tele');
-          spawnTelegraph({ x: e.pos.x, z: e.pos.z, y: e.pos.y + 0.1, radius: 4.9, dur: 0.5, color: 0xff2d3c });
+          spawnTelegraph({ x: e.pos.x, z: e.pos.z, y: e.pos.y + 0.1, radius: 4.9, dur: 0.5 * _tgS, color: 0xff2d3c });
         } else if (dp < 10.5) {
           e.state = 'slam'; e.stateT = 0; e.slamDone = false; sfx('chargeup'); sfx('tele');
-          spawnTelegraph({ x: e.pos.x, z: e.pos.z, y: e.pos.y + 0.09, radius: 12.6, dur: 0.72, color: 0xe0441a, fill: true });
-          spawnTelegraph({ x: e.pos.x, z: e.pos.z, y: e.pos.y + 0.11, radius: 12.4, dur: 0.72, color: 0xff2d3c });
+          spawnTelegraph({ x: e.pos.x, z: e.pos.z, y: e.pos.y + 0.09, radius: 12.6, dur: 0.72 * _tgS, color: 0xe0441a, fill: true });
+          spawnTelegraph({ x: e.pos.x, z: e.pos.z, y: e.pos.y + 0.11, radius: 12.4, dur: 0.72 * _tgS, color: 0xff2d3c });
         } else if (dp < 21) {
           e.state = 'charge'; e.stateT = 0; e.chargeDir.set(dx / dp, 0, dz / dp); e.hitDone = false; e.yaw = toYaw; sfx('chargeup'); sfx('tele');
-          spawnTelegraph({ type: 'lane', x: e.pos.x, z: e.pos.z, y: e.pos.y + 0.1, yaw: toYaw, width: 2.9, length: 11.5, dur: 0.58, color: 0xff2d3c });
-          spawnTelegraph({ x: e.pos.x, z: e.pos.z, y: e.pos.y + 0.1, radius: 2.3, dur: 0.58, color: 0xffb21e });
+          spawnTelegraph({ type: 'lane', x: e.pos.x, z: e.pos.z, y: e.pos.y + 0.1, yaw: toYaw, width: 2.9, length: 11.5, dur: 0.58 * _tgS, color: 0xff2d3c });
+          spawnTelegraph({ x: e.pos.x, z: e.pos.z, y: e.pos.y + 0.1, radius: 2.3, dur: 0.58 * _tgS, color: 0xffb21e });
         }
       }
       break; }
@@ -10458,7 +10530,7 @@ function interact() {
   if (!nearInteract || !state.started) return false;
   const o = nearInteract.obj;
   if (nearInteract.type === 'npc') { npcTalk(o); return true; }
-  if (nearInteract.type === 'dummy') { showExploreHint('⚔️ 공격({attack})·맞받아치기(칼날 클래시) · 🛡️ 방어({guard}) · 점프({jump})로 목표를 자유롭게 연습해 보세요', 2.8); return true; }
+  if (nearInteract.type === 'dummy') { showExploreHint('⚔️ 공격({attack})·맞받아치기(칼날 클래시) · ⚔️ 검으로 막기({guard}) · 점프({jump})로 목표를 자유롭게 연습해 보세요', 2.8); return true; }
   if (nearInteract.type === 'chest') {
     const c = o;
     if (c.claimed) return false;
@@ -10798,7 +10870,7 @@ function updateHeroVisual(dt) {
   const H = hero, t = state.realTime;
   heroRoot.position.copy(P.pos);
   heroRoot.rotation.y = P.yaw;
-  let legSwing = 0, bob = 0, armLx = -0.28, armRx = -0.5, capeX = 0.26 + Math.sin(t * 2.2) * 0.05, bodyRotX = 0, swingTarget = 0, headY = Math.sin(t * 1.4) * 0.08, spinX = 0;
+  let legSwing = 0, bob = 0, armLx = -0.28, armRx = -0.5, capeX = 0.26 + Math.sin(t * 2.2) * 0.05, bodyRotX = 0, swingTarget = 0, headY = Math.sin(t * 1.4) * 0.08, spinX = 0, swordRx = 0, swordRz = 0;
   if (P.state === 'move') {
     const sp = Math.hypot(P.vel.x, P.vel.z);
     if (sp > 0.6) {
@@ -10826,9 +10898,12 @@ function updateHeroVisual(dt) {
     armRx = -2.6 - Math.sin(p * Math.PI) * 0.15; armLx = -0.8; capeX = 0.55;
     bob = Math.sin(p * Math.PI) * 0.1;
   } else if (P.state === 'guard') {
+    /* v11: 검으로 막기 — 오른손의 검을 몸 앞 대각선으로 세워 칼날로 적 공격을 받아낸다 */
     const since = state.realTime - P.guardStart;
-    const brace = (since <= PARRY_WINDOW && !P.parryUsed) ? 1 : 0.72;
-    armLx = -1.62 * (0.82 + brace * 0.18); armRx = -0.18; swingTarget = 0.35; capeX = 0.42; bodyRotX = 0.06 * brace;
+    const gwin0 = (since <= parryWindowNow(P.pos.x, P.pos.z) && !P.parryUsed);
+    const brace = gwin0 ? 1 : 0.72;
+    armRx = -1.22 - 0.06 * brace; swingTarget = -0.5; armLx = -1.05 - 0.14 * brace; capeX = 0.5; bodyRotX = 0.08 * brace;
+    swordRx = -(1.30 + 0.06 * brace); swordRz = -(0.22 + 0.04 * brace);
     bob = Math.sin(t * 3.2) * 0.012; headY = 0;
   } else if (P.state === 'heal') {
     const p = clamp(P.stateT / HEAL_CAST, 0, 1);
@@ -10866,6 +10941,8 @@ function updateHeroVisual(dt) {
   H.armR.rotation.x += (armRx - H.armR.rotation.x) * Math.min(1, dt * (P.state === 'attack' || P.state === 'airattack' || P.state === 'roll' || P.state === 'riposte' ? 36 : 16));
   H.armL.rotation.x += (armLx - H.armL.rotation.x) * Math.min(1, dt * 16);
   H.swingR.rotation.y += (swingTarget - H.swingR.rotation.y) * Math.min(1, dt * (P.state === 'attack' || P.state === 'airattack' || P.state === 'riposte' ? 38 : 14));
+  H.swordGroup.rotation.x += (swordRx - H.swordGroup.rotation.x) * Math.min(1, dt * (P.state === 'guard' ? 24 : 14));
+  H.swordGroup.rotation.z += (swordRz - H.swordGroup.rotation.z) * Math.min(1, dt * (P.state === 'guard' ? 24 : 14));
   const legTarget = P.state === 'roll' ? 0.8 : legSwing;
   H.legL.rotation.x += (legTarget - H.legL.rotation.x) * Math.min(1, dt * 20);
   H.legR.rotation.x += ((P.state === 'roll' ? 0.8 : -legSwing) - H.legR.rotation.x) * Math.min(1, dt * 20);
@@ -10875,16 +10952,8 @@ function updateHeroVisual(dt) {
   if (H.charm) H.charm.rotation.y = t * 2.4;
   H.body.position.y = -0.85 + bob;
   H.head.rotation.y = headY;
-  // shield faces forward while guarding, with a golden glow during the parry window
-  const shieldTarget = P.state === 'guard' ? (-H.armL.rotation.x * 0.95 + 0.1) : 0;
-  H.shield.rotation.x += (shieldTarget - H.shield.rotation.x) * Math.min(1, dt * 20);
+  // v11: 방패 제거 — 순간 방어 창(inWindow)은 검날의 금빛 섬광으로 표시한다
   const inWindow = P.state === 'guard' && (state.realTime - P.guardStart) <= parryWindowNow(P.pos.x, P.pos.z) && !P.parryUsed;
-  let glowTarget = 0;
-  if (P.parryFlash > 0) glowTarget = 1.0;
-  else if (P.state === 'guard') glowTarget = inWindow ? 0.85 : 0.3;
-  H.shieldGlow.material.opacity += (glowTarget - H.shieldGlow.material.opacity) * Math.min(1, dt * 22);
-  H.shieldGlow.scale.setScalar(P.parryFlash > 0 ? 2.0 : (inWindow ? 1.45 : 1.1));
-  H.shieldGlow.material.color.setHex((P.parryFlash > 0 || inWindow) ? 0xffe27a : 0x9fd8ff);
   for (let i = 0; i < 3; i++) {
     const s = slashMeshes[i];
     if (s.visible) {
@@ -10893,7 +10962,7 @@ function updateHeroVisual(dt) {
       if (p >= 1) s.visible = false;
       else {
         s.rotation.y = sweepAngle(i, Math.min(1, p / 0.72));
-        s.material.opacity = Math.pow(1 - p, 1.2) * 0.95;
+        s.material.opacity = Math.pow(1 - p, 1.2) * (s.userData.op !== undefined ? s.userData.op : 0.95);
         const sc = s.userData.sc * (0.9 + p * 0.24); s.scale.set(sc, 1, sc);
       }
     }
@@ -10904,7 +10973,7 @@ function updateHeroVisual(dt) {
       if (p >= 1) c.visible = false;
       else {
         c.rotation.y = sweepAngle(i, Math.min(1, p / 0.66));
-        c.material.opacity = (1 - p) * (1 - p) * 1.0;
+        c.material.opacity = (1 - p) * (1 - p) * (c.userData.op !== undefined ? c.userData.op : 1.0);
         const sc = c.userData.sc * (0.9 + p * 0.28); c.scale.set(sc, 1, sc);
       }
     }
@@ -10915,12 +10984,13 @@ function updateHeroVisual(dt) {
     const p = as.userData.t / as.userData.dur;
     if (p >= 1) { as.visible = false; return; }
     as.rotation.z = -2.1 + p * 2.4;
-    as.material.opacity = Math.pow(1 - p, 1.15) * (ai ? 0.95 : 0.95);
-    const sc = 0.86 + p * 0.32; as.scale.set(sc, 1, sc);
+    as.material.opacity = Math.pow(1 - p, 1.15) * (as.userData.op !== undefined ? as.userData.op : 0.95);
+    const sc = (as.userData.sc || 1) * (0.86 + p * 0.32); as.scale.set(sc, 1, sc);
   });
   if (P.state === 'cast' || P.state === 'attack' || P.state === 'airattack' || P.state === 'whirl' || P.state === 'slam') { H.swordGlow.material.opacity = P.state === 'airattack' ? 0.9 : 0.75; H.swordGlow.scale.setScalar(P.state === 'airattack' ? 1.85 : 1.6); H.swordGlow.material.color.setHex(P.state === 'whirl' || P.state === 'slam' ? 0x8fe8ff : 0x9fe9ff); }
   else if (P.state === 'riposte') { H.swordGlow.material.opacity = 0.95; H.swordGlow.scale.setScalar(2.0); H.swordGlow.material.color.setHex(0xffb04a); }
   else if (P.state === 'heal') { H.swordGlow.material.opacity = 0.55; H.swordGlow.scale.setScalar(1.3); H.swordGlow.material.color.setHex(0x8bf5a8); }
+  else if (P.state === 'guard') { const gwin = inWindow || P.parryFlash > 0; H.swordGlow.material.opacity = P.parryFlash > 0 ? 1.0 : (gwin ? 0.9 : 0.5); H.swordGlow.scale.setScalar(P.parryFlash > 0 ? 2.1 : (gwin ? 1.7 : 1.35)); H.swordGlow.material.color.setHex(gwin ? 0xffe27a : 0x9fd8ff); }
   else { H.swordGlow.material.opacity = 0.26; H.swordGlow.scale.setScalar(0.9); H.swordGlow.material.color.setHex(0x9fe9ff); }
   // heal aura
   const auraTarget = P.state === 'heal' ? (0.62 + Math.sin(t * 16) * 0.18) : 0;
@@ -10990,15 +11060,15 @@ function updateCamera(rawDt) {
 
 /* ------------------------------ world population ------------------------------ */
 const slimeDefs = [
-  // 속삭임의 초원 (기존 8마리)
-  /* v6: 바람의 마을 안전 구역(반경 30) 밖으로 재배치 */
-  [6.5, 61.5, 1.0, 0x4fdcae], [-12.5, 60.5, 1.0, 0x4fdcae], [26.5, 51.5, 1.1, 0x62e0c0], [-27.5, 50.5, 1.0, 0x4fdcae], [18.0, 65.0, 0.9, 0x7fd0ff], [-20.0, 62.0, 1.0, 0x4fdcae], [34.0, 39.0, 1.15, 0x62e0c0], [-35.0, 39.0, 0.9, 0x7fd0ff],
-  // 새 구역으로 가는 길목
-  [-40.0, 27.0, 1.0, 0x4fdcae], [40.0, 31.5, 1.05, 0x62e0c0],
-  // 수정 협곡 (수정 슬라임)
-  [-50.5, 25.5, 1.15, 0xa7e6ff], [-61.5, 33.5, 1.2, 0xc9b0ff], [-53.5, 36.5, 1.05, 0x9fd8ff], [-62.5, 21.5, 1.25, 0xc9b0ff], [-48.5, 37.5, 1.1, 0xa7e6ff],
-  // 등대 성채 (해안 슬라임)
-  [37.0, -30.0, 1.1, 0x7fd0ff], [62.0, -46.0, 1.15, 0x62e0c0], [42.0, -55.0, 1.05, 0x7fd0ff], [58.0, -55.0, 1.1, 0x8ad8ff],
+  /* v11: 초반 구역(중앙 섬: 속삭임의 초원·길목·수정 협곡·등대 성채) 개체 수 19 → 9 (약 47%) · 서로 겹치지 않게 간격 확대 */
+  // 속삭임의 초원 (마을 외곽 남쪽 — 4마리, 간격 24u 이상)
+  [12.0, 92.0, 1.0, 0x4fdcae], [-30.0, 84.0, 1.0, 0x62e0c0], [42.0, 74.0, 1.1, 0x62e0c0], [-46.0, 66.0, 0.9, 0x7fd0ff],
+  // 등대 성채로 가는 길목 (1마리)
+  [44.0, -14.0, 1.0, 0x4fdcae],
+  // 수정 협곡 (수정 슬라임 — 2마리)
+  [-70.0, 28.0, 1.15, 0xa7e6ff], [-62.0, 12.0, 1.2, 0xc9b0ff],
+  // 등대 성채 (해안 슬라임 — 2마리)
+  [66.0, -40.0, 1.1, 0x7fd0ff], [44.0, -60.0, 1.05, 0x8ad8ff],
   // v4: 서리봉 설산 (눈 슬라임) · 잿빛 화산 (불꽃 슬라임) · 천공의 고원 (구름 슬라임)
   [-16, -238, 1.1, 0xcfefff], [14, -252, 1.15, 0x9fd8ff], [-10, -304, 1.05, 0xdff4ff],
   [248, 100, 1.1, 0xff8a4a], [318, 146, 1.15, 0xff6a3a], [302, 76, 1.05, 0xffa050],
@@ -11014,8 +11084,9 @@ slimeDefs.forEach(function (d) { makeSlime(d[0], d[1], { scale: d[2], color: d[3
 const TRAIN_DUMMIES = [makeDummy(22.5, 55.0, 0.5, '훈련용 허수아비 A'), makeDummy(28.5, 57.5, -0.4, '훈련용 허수아비 B')];
 
 const guardianDefs = [
-  { x: -14.2, z: -5.4 }, { x: -8.6, z: -10.0 }, { x: -14.6, z: -10.8 }, { x: -8.8, z: -5.8 },
-  { x: -59.0, z: 36.5 }, { x: -51.5, z: 22.5 },                       // 수정 협곡
+  /* v11: 초반 수호자 8 → 4 (50%) · 중앙 섬 1 + 수정 협곡 1 + 등대 성채 2(정예 발드란 포함), 간격 14u 이상 */
+  { x: -30.0, z: -26.0 },                                                              // 중앙 섬 (별빛 제단 길목 서쪽)
+  { x: -60.0, z: 38.0 },                                                              // 수정 협곡
   { x: 45.5, z: -37.0 }, { x: 56.0, z: -50.0, elite: true, named: '등대 성채의 정예 기사 · 발드란' },   // 등대 성채(남동쪽) + 정예 기사 (1차 봉인 수호자)
   /* v4: 서리봉 설산 유적 — 동결 수호자 */
   { x: -28.0, z: -272.0, variant: 'frost' }, { x: 28.0, z: -298.0, variant: 'frost' },
@@ -11549,11 +11620,12 @@ function frame(now) {
 
 /* debug / verification hook */
 window.__zelda = {
-  state: state, stats: stats, P: P, enemies: enemies, hazards: hazards, pickups: pickups, pots: pots, boss: boss,
+  state: state, stats: stats, P: P, enemies: enemies, hazards: hazards, pickups: pickups, pots: pots, boss: boss, hero: hero,
   springs: springs, ISLAND: ISLAND, RAVINE: RAVINE, CITADEL: CITADEL, w2m: w2m, MM_S: MM_S, zoneAt: zoneAt,
   riposteFx: riposteFx,
   consts: { ATTACK_KB: ATTACK_KB, COUNTER_KB: COUNTER_KB, RIPOSTE_KB: RIPOSTE_KB, RIPOSTE_WINDOW: RIPOSTE_WINDOW, RIPOSTE_DASH_T: RIPOSTE_DASH_T, RIPOSTE_END_T: RIPOSTE_END_T, RIPOSTE_DMG_FAST: RIPOSTE_DMG_FAST, RIPOSTE_DMG_SLOW: RIPOSTE_DMG_SLOW, RIPOSTE_FAST_WIN: RIPOSTE_FAST_WIN, HEAL_COST: HEAL_COST, HEAL_AMT: HEAL_AMT, HEAL_CAST: HEAL_CAST, HEAL_CD: HEAL_CD, LIFESTEAL_RIPOSTE: LIFESTEAL_RIPOSTE, LIFESTEAL_KILL: LIFESTEAL_KILL },
-  telegraphs: telegraphs, fxRings: fxRings, PARRY_WINDOW: PARRY_WINDOW, RIPOSTE_WINDOW: RIPOSTE_WINDOW, HEAL_COST: HEAL_COST,
+  telegraphs: telegraphs, fxRings: fxRings, parts: parts, PARRY_WINDOW: PARRY_WINDOW, RIPOSTE_WINDOW: RIPOSTE_WINDOW, HEAL_COST: HEAL_COST,
+  combatUpgradeLevel: combatUpgradeLevel, parryKnockback: parryKnockback,
   startGame: startGame, doAttack: doAttack, doRoll: doRoll, doMagic: doMagic, doGuard: doGuard, releaseGuard: releaseGuard, doHeal: doHeal, healPlayer: healPlayer,
   damagePlayer: damagePlayer, stunEnemy: stunEnemy, reflectOrb: reflectOrb, spawnTelegraph: spawnTelegraph,
   hitEnemy: hitEnemy, floorY: floorY, spawnShockwave: spawnShockwave, resetEnemies: resetEnemies, respawnPlayer: respawnPlayer, camera: camera, BOSS_ROOM: BOSS_ROOM, hazards: hazards, colliders: colliders, doGuard: doGuard, releaseGuard: releaseGuard,
@@ -11561,7 +11633,7 @@ window.__zelda = {
   progress: progress, SK: SK, SKILL_TREES: SKILL_TREES, WARPS: WARPS, STELES: STELES, FROST: FROST, VOLCANO: VOLCANO, SKY: SKY, WORLD: WORLD,
   CORAL: CORAL, DESERT: DESERT, MUSH: MUSH, CLOCK: CLOCK, OASIS: OASIS, CLOCK_BRIDGES: CLOCK_BRIDGES, BOSS_CFG: BOSS_CFG, meteors: meteors, doStarfall: doStarfall, fireStarfall: fireStarfall,
   GAPS: GAPS, gapFloorAt: gapFloorAt, LEDGE_PLATFORMS: LEDGE_PLATFORMS, MUSH_PLATFORMS: MUSH_PLATFORMS, ABILITY_INFO: ABILITY_INFO, unlockAbility: unlockAbility, doDash: doDash, doJump: doJump, hintSeen: hintSeen,
-  startAirAttack: startAirAttack, doAirHit: doAirHit, airSlash: airSlash, ATTACK_DMG: ATTACK_DMG, BASE_MAX_HP: BASE_MAX_HP, AIR_DUR: AIR_DUR, AIR_HIT: AIR_HIT,
+  startAirAttack: startAirAttack, doAirHit: doAirHit, airSlash: airSlash, slashMeshes: slashMeshes, slashCores: slashCores, ATTACK_DMG: ATTACK_DMG, BASE_MAX_HP: BASE_MAX_HP, AIR_DUR: AIR_DUR, AIR_HIT: AIR_HIT,
   UPDRAFTS: UPDRAFTS, SKY_PLATFORMS: SKY_PLATFORMS, terrainChunks: terrainChunks, propGroups: propGroups, bladeWaves: bladeWaves,
   floorAt: floorAt, groundH: groundH, lavaDist: lavaDist, corridorDist: corridorDist, inLava: inLava,
   doJump: doJump, useActiveSkill: useActiveSkill, interact: interact, grantSP: grantSP, grantMaxHp: grantMaxHp, grantXp: grantXp,

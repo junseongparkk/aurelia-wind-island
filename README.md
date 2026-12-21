@@ -12,7 +12,7 @@ https://junseongparkk.github.io/aurelia-wind-island/
 
 Or open `index.html` locally in a modern browser. No build step or server is required.
 
-## Controls (v10 — two switchable presets)
+## Controls (v10–v11 — two switchable presets)
 
 Two keyboard presets can be switched at any time from the **title-screen buttons** or the **⌨️ toggle button in the in-game HUD**. The choice is saved in `localStorage` (`aurelia_key_preset`); when nothing is saved the default is **Hollow Knight style (arrow keys)**. Switching immediately updates the HUD skill-slot labels, bottom hint bar, title legend, skill/relic/journal texts, warp list and stele/dummy hints. Touch controls are unchanged.
 
@@ -22,7 +22,7 @@ Two keyboard presets can be switched at any time from the **title-screen buttons
 | Jump / Double jump / Glide | Z (or Space); hold while airborne to glide | Space (hold to glide) | 🪶 button |
 | Attack / Air attack / Sword Clash | X | J or Z | ⚔️ button |
 | Roll / Air Dash | C | Shift | 🌀 / ⚡ button |
-| Guard (pure defense) | V | K / L / F (or right-click) | 🛡️ button |
+| Sword guard (block with the blade; timed parry knocks enemies back) | V | K / L / F (or right-click) | ⚔️ button |
 | Heal | A | H or R | 💚 button |
 | Magic | S | U | ✨ button |
 | Interact (NPC, warp stone, stele, chest, dummy) | D | E | on-screen prompt |
@@ -57,7 +57,8 @@ Two keyboard presets can be switched at any time from the **title-screen buttons
 - **Eight bosses** with distinct colours, orb patterns, stats, and arena rules (boss resets if you leave the arena); first kill shows a victory overlay with boss progress N/8 and grants SP, max HP and attack bonuses
 - **Theme BGM** — a violin-led soundtrack: the original Wind Island violin theme plus seven biome tracks (frost, volcano, sky, coral, desert, mushroom, clock), cross-faded automatically when you enter a biome or warp, linked to the sound toggle
 - **Two switchable keyboard presets (v10)** — Hollow Knight style (default: arrows + Z/X/C/V + A/S/D + Q/W/E/R) or Standard WASD (WASD + Space/J/Z/K/L/F/Shift/U/H/R/E + 1–4), saved in `localStorage` and selectable on the title screen or the in-game ⌨️ HUD button, with every key hint and label synced live
-- Toon-shaded WebGL world, shield guard & perfect parry, riposte finisher, knockback, lifesteal & heal, attack telegraphs, hit-stop, camera shake, zone banners, keyboard and touch controls (touch layout with zero overlap)
+- **Sword-only hero & readability pass (v11)** — the hero's shield is gone: the right hand raises the sword diagonally across the body to guard. A timed sword guard parry knocks the attacker back (melee mobs and bosses) with a silver-blue shockwave, while **Sword Clash** stays Hollow Knight-style (negate the hit, spark, short stagger — no push, so combos keep flowing). Air guard and air clash (jump parry) work from the start; skill `p2` upgrades them with air-hang, a small rebound and double-jump reset. Every enemy attack is telegraphed (early-zone windup 0.86 s, mid 0.62 s, late 0.50 s) with red/gold warning rings and lanes; slime body-contact damage is gone. Early-island enemies are trimmed to ~47% (9 slimes / 4 guardians, wider spacing) while later biomes stay unchanged. Sword trails, clash sparks and guard shockwaves scale up with skill-tree and relic investment (restrained at base, flashier as you grow).
+- Toon-shaded WebGL world, sword guard & perfect guard-parry with heavy knockback, sword clash, riposte finisher, knockback, lifesteal & heal, telegraphs for every enemy attack, hit-stop, camera shake, zone banners, keyboard and touch controls (touch layout with zero overlap)
 
 ## Tech Stack
 
