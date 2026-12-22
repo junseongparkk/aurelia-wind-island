@@ -52,7 +52,8 @@ function freshProgress() {
     abilities: { dash: false, glider: false, doubleJump: false },
     sealTier: 0, relics: {}, dchests: {}, crystals: {}, crystalCount: 0,
     guardKills: {}, gates: {},   /* v13: 던전 수호 몹 처치 기록 + 열린 보스방 봉인 게이트 */
-    seenPrologue: false, endingShown: false, journal: {}
+    seenPrologue: false, endingShown: false, journal: {},
+    v14: { chests: {}, vistas: {}, challenges: {}, puzzles: {}, bonfires: {}, lore: {}, broken: {} }   /* v14: 던전 진입로 탐험 발견 */
   };
 }
 const progress = freshProgress();
@@ -101,6 +102,7 @@ function relicOwned(id) {
     progress.sealTier = meta.sealTier | 0; progress.relics = meta.relics || {}; progress.dchests = meta.dchests || {};
     progress.crystals = meta.crystals || {}; progress.crystalCount = meta.crystalCount | 0;
     progress.guardKills = meta.guardKills || {}; progress.gates = meta.gates || {};
+    progress.v14 = Object.assign({ chests: {}, vistas: {}, challenges: {}, puzzles: {}, bonfires: {}, lore: {}, broken: {} }, meta.v14 || {});
     progress.seenPrologue = !!meta.seenPrologue; progress.endingShown = !!meta.endingShown;
     try { const jr = localStorage.getItem(JOURNAL_KEY); progress.journal = jr ? JSON.parse(jr) : {}; } catch (e) { progress.journal = {}; }
     /* mid-run v6 세이브 보정: 보스/정예 격파 기록에서 봉인 단계·유물을 되살린다 */
@@ -118,7 +120,7 @@ function saveProgressSoon() {
         maxHpBonus: progress.maxHpBonus, atkBonus: progress.atkBonus, abilities: progress.abilities,
         sealTier: progress.sealTier, relics: progress.relics, dchests: progress.dchests,
         crystals: progress.crystals, crystalCount: progress.crystalCount,
-        guardKills: progress.guardKills, gates: progress.gates,
+        guardKills: progress.guardKills, gates: progress.gates, v14: progress.v14,
         seenPrologue: progress.seenPrologue, endingShown: progress.endingShown
       }));
       localStorage.setItem(SAVE_KEYS[1], JSON.stringify(progress.skills));
@@ -150,7 +152,7 @@ const SKILL_TREES = [
     { id: 'p1', name: '굳건한 검격', icon: '⚔️', desc: '검으로 막기({guard}) 스태미나 소모 -25% · 막기 무피해 판정 +0.10초 · ⚔️ 칼로 막기 성공 시 마나 +4 (칼날 클래시는 공격 1회 무피해로 씹기 전용 — 추가 보상 없음)', cost: 12 },
     { id: 'p2', name: '칼날 클래시 [진화]', icon: '⚔️', desc: '칼날 클래시 적 경직 +0.02초 · 반사 피해 +50% · ✈️ 공중 패링 보강: 공중 방어({guard})·칼날 클래시({attack}) 성공 시 짧은 히트스톱 + 체공 + 소폭 재도약(vy 4.6 · 이중 도약 리셋) — 공중 방어·점프 패링 자체는 처음부터 가능', cost: 20, req: 'p1' },
     { id: 'p3', name: '반사 충격파', icon: '💫', desc: '칼날 클래시 성공 시 주변 황금 충격파 발동 · 투사체 반사 피해 +100%', cost: 32, req: 'p2' },
-    { id: 'p4', name: '수호자의 분노', icon: '⚡', desc: '칼날 클래시 경직 +0.03초 · 적 처치 흡혈 +1 → +2 HP · 스턴된 적에게 주는 피해 +25% · 반사 피해 +50% · 액티브 스킬 스턴 +0.8초', cost: 48, req: 'p3' }
+    { id: 'p4', name: '수호자의 분노', icon: '⚡', desc: '칼날 클래시 경직 +0.03초 · 적 처치 흡혈 +1 → +2 HP · 스턴된 적에게 주는 피해 +25% · 반사 피해 +50% · 액티브 스킬 스턴 +0.8초 · 방어 패링 성공 시 상대 경직 +0.15초', cost: 48, req: 'p3' }
   ] },
   { id: 'wind', name: '기동·생존', icon: '🌬️', nodes: [
     { id: 'm1', name: '바람의 체력', icon: '❤️', desc: '최대 체력 +8 · 최대 스태미나 +25', cost: 12 },
@@ -165,7 +167,7 @@ SKILL_TREES.forEach(function (t) { t.nodes.forEach(function (n) { n.tree = t.id;
 const SK = {
   atkMult: 1, rangeMult: 1, riposteMult: 1, parryWindow: 0.26, guardCostMult: 1, parryShock: false, clashShock: false,
   reflectMult: 1, stunBonus: 0, stunDmgMult: 1, lifestealRiposte: 2, lifestealKill: 1,
-  parryManaGain: 0, guardManaGain: 0, clashManaGain: 0, clashStagger: 0.04, riposteUnlocked: false, airParry: false,
+  parryManaGain: 0, guardManaGain: 0, clashManaGain: 0, clashStagger: 0.04, parryStun: 0, riposteUnlocked: false, airParry: false,
   healAmt: 10, healCd: 0.9, healCost: 35, glideSpeed: 11, glideLift: 1, glideStamina: 1,
   waveUnlocked: false, waveTriple: false, waveMult: 1, whirlUnlocked: false, slamUnlocked: false, starUnlocked: false, activeCdMult: 1,
   bladePts: 0, wardPts: 0, windPts: 0
@@ -206,6 +208,7 @@ function recalcStats(noHeal) {
   SK.parryShock = false;                                   /* v9: 전용 방어에는 충격파 없음 */
   SK.clashShock = hasSkill('p3');                          /* p3: 칼날 클래시 성공 시 황금 충격파 */
   SK.clashStagger = 0.04 + (hasSkill('p2') ? 0.02 : 0) + (hasSkill('p4') ? 0.03 : 0);   /* v13: 기본 경직 최소화(0.22 → 0.04), 후반 스킬은 소폭만 */
+  SK.parryStun = hasSkill('p4') ? 0.15 : 0;                /* v14: 기본 방어 패링 경직 0.00초 — 후반 스킬(p4 수호자의 분노) 해금 시에만 짧은 경직 */
   SK.reflectMult = 1 + (hasSkill('p2') ? 0.5 : 0) + (hasSkill('p3') ? 1.0 : 0) + (hasSkill('p4') ? 0.5 : 0);
   SK.stunBonus = hasSkill('p4') ? 0.8 : 0;
   SK.stunDmgMult = hasSkill('p4') ? 1.25 : 1;
@@ -592,6 +595,9 @@ const LEDGE_PLATFORMS = [
   { x: CLOCK.x - 13, z: CLOCK.z - 10, y: CLOCK.y + 5.7, r: 2.7, kind: 'clock' }
 ];
 
+/* v14: 던전 진입로 점프맵 · 랜드마크 · 사이드 컨텐츠 저장소 */
+const V14_PLATS = [];
+const V14 = { zones: [], movers: [], chests: [], puzzles: [], challenges: [], bonfires: [], vistas: [], breakables: [] };
 const SKY_TEMPLE_Y = 46;
 const WATER_Y = -1.02;
 const MOAT_H = -5.8;
@@ -1136,6 +1142,13 @@ function floorAt(x, z, refY) {
     if (Math.hypot(x - q.x, z - q.z) <= q.r) lp = q.y;
   }
   if (lp > y) y = lp;
+  /* v14: 던전 진입로 점프맵 발판(정적 · 이동 · 바운스 · 퍼즐 다리) — 위에서 내려앉을 때만 착지 */
+  for (let i = 0; i < V14_PLATS.length; i++) {
+    const q = V14_PLATS[i];
+    if (!q.active || q.y > ry + 0.6 || q.y <= y) continue;
+    const ddx = x - q.x, ddz = z - q.z;
+    if (ddx * ddx + ddz * ddz <= q.r * q.r) y = q.y;
+  }
   return y;
 }
 /* lava rivers: returns 1 when standing in molten lava (hazard) */
@@ -2883,7 +2896,7 @@ makeSpring(-61.5, 25.5, '수정의 샘');
 makeSpring(53.5, -38.5, '등대의 샘');
 makeSpring(-18.0, -374.2, '서리의 샘', biomeGroups.frost, 'frost');
 makeSpring(367.4, 158.4, '화산의 샘', biomeGroups.volcano, 'volcano');
-makeSpring(-377.4, 178.4, '천공의 샘', biomeGroups.sky, 'sky');
+makeSpring(-359.6, 174.7, '천공의 샘', biomeGroups.sky, 'sky');   /* v14: 천공 고원 길 위험 지대 밖으로 이동 */
 makeSpring(-286.0, 545.2, '산호의 샘', biomeGroups.coral, 'coral');
 makeSpring(286.0, 545.2, '오아시스의 샘', biomeGroups.desert, 'desert');
 makeSpring(-578.2, -244.0, '포자의 샘', biomeGroups.mushroom, 'mushroom');
@@ -6132,6 +6145,10 @@ const healFlashEl = $('#healFlash');
 const riposteHintEl = $('#riposteHint');
 const btnHealEl = $('#btnHeal');
 const parryBadgeEl = $('#parryBadge'), parryCountEl = $('#parryCount'), parryStreakEl = $('#parryStreak');
+/* v14: 방어 쿨다운 게이지 · 탐험 발견 배지 */
+const guardCdEl = $('#guardCd'), guardCdFillEl = $('#guardCdFill'), guardCdTxtEl = $('#guardCdTxt'), btnGuardEl = $('#btnGuard');
+const exploreBadgeEl = $('#exploreBadge'), exploreCountEl = $('#exploreCount'), exploreTotalEl = $('#exploreTotal');
+let _guardCdShown = false, _guardCdPct = -1, _exploreShown = -1;
 const winOverlay = $('#winOverlay'), defeatOverlay = $('#defeatOverlay');
 const winStatsEl = $('#winStats');
 const soundBtn = $('#soundBtn');
@@ -6175,7 +6192,7 @@ const BOSS_LORE = {
    ============================================================ */
 const HERO_LORE = {
   id: 'hero', icon: '⚔️', title: '기억 잃은 여행자 — 봉인의 계승자', sub: '주인공',
-  text: '폭풍이 몰아치던 밤, 바람의 마을 해안에 떠밀려온 여행자. 남은 기억은 하나도 없지만, 손에 쥔 옛 문양의 검만은 은은하게 빛난다.\n그것은 몰락한 아우렐리아 성기사단의 마지막 후계자이자, 여덟 성소의 봉인을 이어받은 계승자의 증표. 검은 침식에 잠든 수호자들을 다시 깨워, 섬에 빛을 돌려놓아야 한다.\n\n✦ 전투의 가르침 — 땅을 따라 낮게 퍼지는 충격파는 점프({jump})로 넘어간다. 검으로 막기({guard} / ⚔️)는 검을 몸 앞에 대각선으로 세워 적 공격 1회를 피해 없이 막아내는 순수 가드(길게 누르면 피해 65% 경감). 공격({attack} / ⚔️)을 칼을 휘두르는 초반 순간(약 0.1초)에 적 공격과 정면으로 맞부딪치면 「칼날 클래시」 — 적 공격을 한 번 깔끔하게 씹어내고 적을 짧게 경직시킨다(보스는 아주 짧게 튕겨낼 뿐, 연달아 쓰면 0.8초 쿨다운). 공격은 한 번 치면 후딜이 끝나기 전까지 다음 입력을 받지 않는 묵직한 한 방이다. 방어·클래시는 지상은 물론 점프 중 공중에서도 그대로 쓸 수 있다(공중 방어·점프 패링). 스킬 트리 방어·클래시 p2 이상 또는 후반 기동·수호 유물(이중 도약 ✨ · 별빛의 맹세 🌟 · 심해의 가호 🌊 · 폭풍의 가호 🌩️)을 얻으면 공중 방어·클래시 성공 시 짧은 히트스톱 + 체공 + 소폭 재도약(vy 6.5 · 이중 도약 리셋) 보너스가 붙는다.'
+  text: '폭풍이 몰아치던 밤, 바람의 마을 해안에 떠밀려온 여행자. 남은 기억은 하나도 없지만, 손에 쥔 옛 문양의 검만은 은은하게 빛난다.\n그것은 몰락한 아우렐리아 성기사단의 마지막 후계자이자, 여덟 성소의 봉인을 이어받은 계승자의 증표. 검은 침식에 잠든 수호자들을 다시 깨워, 섬에 빛을 돌려놓아야 한다.\n\n✦ 전투의 가르침 — 땅을 따라 낮게 퍼지는 충격파는 점프({jump})로 넘어간다. 검으로 막기({guard} / ⚔️)는 검을 몸 앞에 대각선으로 세워 적 공격 1회를 피해 없이 막아내는 순수 가드(길게 누르면 피해 65% 경감 · 발동 후 1.0초 쿨다운 · 기본은 상대 경직 0초, p4 수호자의 분노 해금 시 짧은 경직). 공격({attack} / ⚔️)을 칼을 휘두르는 초반 순간(약 0.1초)에 적 공격과 정면으로 맞부딪치면 「칼날 클래시」 — 적 공격을 한 번 깔끔하게 씹어내고 적을 짧게 경직시킨다(보스는 아주 짧게 튕겨낼 뿐, 연달아 쓰면 0.8초 쿨다운). 공격은 한 번 치면 후딜이 끝나기 전까지 다음 입력을 받지 않는 묵직한 한 방이다. 방어·클래시는 지상은 물론 점프 중 공중에서도 그대로 쓸 수 있다(공중 방어·점프 패링). 스킬 트리 방어·클래시 p2 이상 또는 후반 기동·수호 유물(이중 도약 ✨ · 별빛의 맹세 🌟 · 심해의 가호 🌊 · 폭풍의 가호 🌩️)을 얻으면 공중 방어·클래시 성공 시 짧은 히트스톱 + 체공 + 소폭 재도약(vy 6.5 · 이중 도약 리셋) 보너스가 붙는다.'
 };
 const NPC_LORE = {
   aldric: { icon: '🛡️', title: '촌장 알드릭', sub: '옛 성기사단 부관', text: '아우렐리아 성기사단의 부관이었던 노장. 몰락의 밤, 동료들을 지키기 위해 성소에 봉인할 수밖에 없었던 자다. 지금은 촌장으로 바람의 마을을 지키며, 후계자의 귀환을 조용히 기다려 왔다.' },
@@ -6215,10 +6232,14 @@ function journalMeta(id) {
   if (id.indexOf('npc_') === 0) { const n = NPC_LORE[id.slice(4)]; return n ? { icon: n.icon, title: n.title, sub: n.sub } : null; }
   if (id.indexOf('boss_') === 0) { const k = id.slice(5), l = BOSS_LORE[k], c = BOSS_CFG[k]; return l ? { icon: '👑', title: (c ? c.title : k), sub: c ? c.sub : '' } : null; }
   if (id.indexOf('region_') === 0) { const r = REGION_LORE[id.slice(7)]; return r ? { icon: r.icon, title: r.title, sub: r.sub } : null; }
+  /* v14: 전망대 · 숨겨진 이야기 · 필드 도전 기록 */
+  if (id.indexOf('vista_') === 0) { const v = V14.vistaLore && V14.vistaLore[id.slice(6)]; return v ? { icon: '🌄', title: v.title, sub: '전망대' } : null; }
+  if (id.indexOf('lore_') === 0) { const v = V14.lore && V14.lore[id.slice(5)]; return v ? { icon: '📜', title: v.title, sub: '숨겨진 이야기' } : null; }
+  if (id.indexOf('challenge_') === 0) { const v = V14.challengeMeta && V14.challengeMeta[id.slice(10)]; return v ? { icon: '⚡', title: v.title, sub: '필드 도전' } : null; }
   return null;
 }
 function journalCount() { let n = 0; Object.keys(progress.journal || {}).forEach(function (k) { if (progress.journal[k]) n++; }); return n; }
-function journalTotal() { return 1 + Object.keys(NPC_LORE).length + Object.keys(BOSS_LORE).length + Object.keys(REGION_LORE).length; }
+function journalTotal() { return 1 + Object.keys(NPC_LORE).length + Object.keys(BOSS_LORE).length + Object.keys(REGION_LORE).length + Object.keys(V14.vistaLore || {}).length + Object.keys(V14.lore || {}).length + Object.keys(V14.challengeMeta || {}).length; }
 function showCineSub(html, dur) {
   if (!cineSubEl) return;
   cineSubEl.innerHTML = html; cineSubEl.classList.add('show');
@@ -6474,7 +6495,7 @@ function returnToVillage(c) {
   P.state = 'move'; P.stateT = 0; P.hazardT = 0;
   state.zone = null;
   updateWorldCullNow();
-  camera.position.set(P.pos.x + CAM_OFF.x, P.pos.y + CAM_OFF.y, P.pos.z + CAM_OFF.z);
+  updateCamBasis(); camera.position.set(P.pos.x + camOffRot.x, P.pos.y + camOffRot.y, P.pos.z + camOffRot.z);
   camLook.set(P.pos.x, P.pos.y + 1.15, P.pos.z);
   spawnFxRing(new THREE.Vector3(gx, P.pos.y + 0.1, gz), { color: 0x8fe8ff, r0: 0.4, r1: 4.0, dur: 0.45, yOff: 1.0, opacity: 0.9 });
   showBanner('🏠 바람의 마을로 귀환', '성소를 정화했습니다 — 다음 관문이 열렸는지 M 월드맵에서 확인하세요', 3.0);
@@ -6616,7 +6637,7 @@ function toggleJournalModal() { if (!journalModal) return; if (journalModal.clas
 function renderJournal() {
   if (!journalListEl) return;
   const J = progress.journal || {};
-  let html = '';
+  let html = '<div id="v14Summary">' + v14SummaryHtml() + '</div>';   /* v14: 상자/모닥불/도전/전망대/퍼즐 발견 수 */
   function entry(id, icon, title, sub, text, locked) {
     return '<div class="jEntry' + (locked ? ' locked' : '') + '"><div class="jHead"><span>' + icon + '</span><span>' + title + '</span><span class="jSub">' + sub + '</span></div><div class="jText">' + fmtKeys(text) + '</div></div>';
   }
@@ -6639,6 +6660,22 @@ function renderJournal() {
   Object.keys(REGION_LORE).forEach(function (k) {
     const r = REGION_LORE[k]; const un = !!J['region_' + k] || (k === 'village' && J.hero);
     html += entry('region_' + k, un ? r.icon : '❓', un ? r.title : '???', r.sub, un ? r.text : '아직 발자취를 남기지 않은 땅 — 직접 걸어가면 지도와 함께 기록된다.', !un);
+  });
+  /* v14: 전망대 · 숨겨진 이야기 · 필드 도전 */
+  html += '<div class="jGroup">🌄 전망대</div>';
+  Object.keys(V14.vistaLore || {}).forEach(function (k) {
+    const v = V14.vistaLore[k], un = !!J['vista_' + k];
+    html += entry('vista_' + k, un ? '🌄' : '❓', un ? v.title : '???', v.sub || 'Vista', un ? v.text : '아직 오르지 못한 전망대 — 던전 가는 길의 높은 발판 위에 있다.', !un);
+  });
+  html += '<div class="jGroup">📜 숨겨진 이야기</div>';
+  Object.keys(V14.lore || {}).forEach(function (k) {
+    const v = V14.lore[k], un = !!J['lore_' + k];
+    html += entry('lore_' + k, un ? '📜' : '❓', un ? v.title : '???', '보물상자', un ? v.text : '아직 열지 못한 숨겨진 보물상자에 담긴 이야기.', !un);
+  });
+  html += '<div class="jGroup">⚡ 필드 도전</div>';
+  Object.keys(V14.challengeMeta || {}).forEach(function (k) {
+    const v = V14.challengeMeta[k], un = !!J['challenge_' + k];
+    html += entry('challenge_' + k, un ? '⚡' : '❓', un ? v.title : '???', '필드 도전', un ? v.text : '아직 성공하지 못한 룬 링 도전 — 시작 발판에 서면 시작된다.', !un);
   });
   journalListEl.innerHTML = html;
   if (journalCountEl) journalCountEl.textContent = journalCount();
@@ -6682,7 +6719,7 @@ function warpTo(idx) {
   P.pos.set(w.x + 1.9, gy, w.z + 1.9); P.vel.set(0, 0, 0); P.vy = 0; P.grounded = true; P.gliding = false; P.airTime = 0;
   { _collFromX = w.x + 1.9; _collFromZ = w.z + 1.9; resolveColliders(P.pos, P.radius); if (colliderPenetration(P.pos, P.radius) > COLL_EPS) ejectFromColliders(P.pos, P.radius); }
   P.state = 'move'; P.stateT = 0; P.invuln = Math.max(P.invuln, 1.0);
-  camera.position.set(P.pos.x + CAM_OFF.x, P.pos.y + CAM_OFF.y, P.pos.z + CAM_OFF.z);
+  updateCamBasis(); camera.position.set(P.pos.x + camOffRot.x, P.pos.y + camOffRot.y, P.pos.z + camOffRot.z);
   camLook.set(P.pos.x, P.pos.y + 1.15, P.pos.z);
   closeMapModal();
   sfx('warp');
@@ -7201,9 +7238,10 @@ const KEY_PRESETS = {
       skill1: 'Q', skill2: 'W', skill3: 'E', skill4: 'R',
       skill1Long: 'Q · 1', skill2Long: 'W · 2', skill3Long: 'E · 3', skill4Long: 'R · 4',
       skills: 'Q / W / E / R (1~4)', skillTree: 'T · Tab', map: 'M', journal: 'B',
-      dashDock: 'C', jumpDock: 'Z', interactKey: 'D'
+      dashDock: 'C', jumpDock: 'Z', interactKey: 'D',
+      camLeft: 'I · [', camRight: 'O · ]', camReset: 'P'
     },
-    hintLine: '이동 ↑↓←→ · 점프·활공 Z·Space · 공격·클래시 X · 구르기·대시 C · 방어 V · 힐 A · 마법 S · 상호작용 D · 스킬 Q·W·E·R (1~4) · 스킬트리 T·Tab · 지도 M · 일지 B'
+    hintLine: '이동 ↑↓←→ · 점프·활공 Z·Space · 공격·클래시 X · 구르기·대시 C · 방어 V · 힐 A · 마법 S · 상호작용 D · 스킬 Q·W·E·R (1~4) · 스킬트리 T·Tab · 지도 M · 일지 B · 카메라 I·O·P'
   },
   standard: {
     id: 'standard', name: '표준 (WASD)', badge: 'WASD',
@@ -7218,9 +7256,10 @@ const KEY_PRESETS = {
       skill1: '1', skill2: '2', skill3: '3', skill4: '4',
       skill1Long: '1', skill2Long: '2', skill3Long: '3', skill4Long: '4',
       skills: '1 / 2 / 3 / 4', skillTree: 'T · Tab', map: 'M', journal: 'B',
-      dashDock: 'Shift', jumpDock: 'Space', interactKey: 'E'
+      dashDock: 'Shift', jumpDock: 'Space', interactKey: 'E',
+      camLeft: 'I · [', camRight: 'O · ]', camReset: 'P'
     },
-    hintLine: '이동 WASD·↑↓←→ · 공격·맞받아치기 J·Z · 방어 K·L·F · 점프·활공 Space · 대시·구르기 Shift · 마법 U · 힐 H·R · 상호작용 E · 스킬 1~4 · 스킬트리 T·Tab · 지도 M · 일지 B'
+    hintLine: '이동 WASD·↑↓←→ · 공격·맞받아치기 J·Z · 방어 K·L·F · 점프·활공 Space · 대시·구르기 Shift · 마법 U · 힐 H·R · 상호작용 E · 스킬 1~4 · 스킬트리 T·Tab · 지도 M · 일지 B · 카메라 I·O·P'
   }
 };
 /* 저장된 설정이 없을 때의 기본값 = 할로우 나이트 식 (방향키 + Z/X/C/V + A/S/D + Q/W/E/R) */
@@ -7260,6 +7299,7 @@ const TITLE_LEGEND_TPL = '' +
   '<span>스킬 트리 <b>{skillTree} / 🌟</b></span>' +
   '<span>월드맵 <b>{map} / 🗺️</b></span>' +
   '<span>탐험 일지 <b>{journal} / 📖</b></span>' +
+  '<span>카메라 회전 <b>{camLeft} · {camRight} / 📷</b> · 초기화 <b>{camReset}</b></span>' +
   '<span>가상 패드 <b>🎮 버튼</b></span>' +
   '<span style="grid-column:1 / -1; justify-content:center; gap:6px; border-color:rgba(255,221,120,.55); background:rgba(255,214,90,.12);"><em style="font-style:normal; white-space:nowrap;">방어 · 클래시 진화</em><b style="white-space:nowrap;">p1 마나 회수 → p2 공중 패링 → p3 반사·충격파 → p4 분노</b><i style="font-style:normal; opacity:.85; font-size:11px; line-height:1.3;">기본은 ⚔️ 검으로 막기({guard})=공격 1회 무피해 가드 · ⚔️ 칼날 클래시({attack})=휘두르는 초반 0.1초에 정면으로 맞받아쳐 무피해 + 짧은 경직(보스는 0.12초 튕김만 · 쿨다운 0.8초) · 공격은 묵직하게 한 방씩(기본 간격 0.44초~) · 점프 중에도 공중 방어·패링 가능 · 워프 비석은 {interact}로 상호작용</i></span>' +
   '<span style="grid-column:1 / -1; justify-content:center; gap:6px; border-color:rgba(150,230,255,.5); background:rgba(120,200,255,.1);"><em style="font-style:normal; white-space:nowrap;">각성</em><b style="white-space:nowrap;">⚡ 바람의 망토 → 🕊️ 창공의 날개 → ✨ 영혼의 이중 도약</b><i style="font-style:normal; opacity:.82; font-size:11px; line-height:1.3;">바람의 마을(안전 지대)에서 준비하고, 성채 정예 → 설산/산호 수호자 → 사막·버섯·화산 보스를 정화해 봉인을 풀어요</i></span>';
@@ -7399,6 +7439,8 @@ skillBtnEl.addEventListener('click', function (e) { e.stopPropagation(); toggleS
 mapCloseEl.addEventListener('click', function () { closeMapModal(); });
 skillCloseEl.addEventListener('click', function () { closeSkillModal(); });
 if (journalBtnEl) journalBtnEl.addEventListener('click', function (e) { e.stopPropagation(); toggleJournalModal(); });
+if (document.getElementById('exploreBadge')) document.getElementById('exploreBadge').addEventListener('click', function (e) { e.stopPropagation(); toggleJournalModal(); });
+if (document.getElementById('camBtn')) document.getElementById('camBtn').addEventListener('click', function (e) { e.stopPropagation(); rotateCamera(1); });
 if (journalCloseEl) journalCloseEl.addEventListener('click', function () { closeJournalModal(); });
 if (journalModal) journalModal.addEventListener('pointerdown', function (e) { if (e.target === journalModal) closeJournalModal(); });
 mapModal.addEventListener('pointerdown', function (e) { if (e.target === mapModal) closeMapModal(); });
@@ -7422,6 +7464,10 @@ window.addEventListener('keydown', function (e) {
   if (act === 'journal') { toggleJournalModal(); return; }
   if (isModalOpen()) return;
   if (e.code === 'KeyG') { callFairyGuide(); return; }   /* v13: 길잡이 요정 호출 (양 프리셋 공통 여유 키 G) */
+  /* v14: 카메라 수평 회전 — 양 조작 프리셋과 충돌 없는 여유 키 (I·[ 왼쪽, O·] 오른쪽, P 기본 시점) */
+  if (e.code === 'KeyI' || e.code === 'BracketLeft') { rotateCamera(-1); return; }
+  if (e.code === 'KeyO' || e.code === 'BracketRight') { rotateCamera(1); return; }
+  if (e.code === 'KeyP') { resetCamera(); return; }
   if (act === 'attack') doAttack();
   else if (act === 'guard') doGuard();
   else if (act === 'jump') doJump();
@@ -7581,7 +7627,7 @@ const P = {
   state: 'move', stateT: 0, attackStep: 0, attackHitDone: false, attackQueued: false, attackCd: 0, clashLockT: 0, comboStep: -1, comboReset: 0,
   rollDir: new THREE.Vector3(0, 0, -1), rollGhostT: 0, lunge: new THREE.Vector3(), invuln: 0, staminaDelay: 0,
   hurtKb: new THREE.Vector3(), inputDir: new THREE.Vector3(), radius: 0.42, castDone: false, swimT: 0,
-  guardStart: -99, parryUsed: false, parryFlash: 0, parryStreak: 0, guardReleaseAt: 0, guardBrokenT: 0, guardAir: false, airHangT: 0,
+  guardStart: -99, parryUsed: false, parryFlash: 0, parryStreak: 0, guardReleaseAt: 0, guardBrokenT: 0, guardAir: false, airHangT: 0, guardReadyAt: 0, v14Ride: null,
   riposteReady: 0, riposteTarget: null, autoRiposteAt: 0, riposteDir: new THREE.Vector3(), riposteHitDone: false, riposteFast: false, riposteGhostT: 0,
   healCd: 0, healDone: false,
   vy: 0, grounded: true, gliding: false, airTime: 0, glideTrailT: 0, updraft: null, burnT: 0,
@@ -8046,6 +8092,12 @@ function parryKnockback(e, power, fxColor) {
   if (u >= 1) spawnDust(e.pos, 3 + u * 2, (e.kind === 'boss' ? 1.6 : 1.0) * (0.8 + u * 0.08));
   return kf;
 }
+const PARRY_CD = 1.0;   /* v14: 방어 패링 재사용 대기 1.0초 — 성공·실패(빈 패링·칩 가드) 모두 적용, 연타로 무한 패링 불가 */
+function guardDenied() {
+  sfx('deny');
+  const el = (typeof guardCdEl !== 'undefined') ? guardCdEl : null;
+  if (el) { el.classList.remove('deny'); void el.offsetWidth; el.classList.add('deny'); }
+}
 function doGuard() {
   if (!state.started || P.state === 'dead') return;
   /* v9/v11: 전용 방어(가드) — 지상·공중(점프 중) 모두 기본 해금. 공중 방어/패링 성공 시 체공·재도약 보너스는 p2+ (SK.airParry) */
@@ -8053,16 +8105,20 @@ function doGuard() {
     if (P.state !== 'move' && P.state !== 'guard') return;
   }
   if (P.state === 'roll' || P.state === 'cast' || P.state === 'hurt' || P.state === 'riposte' || P.state === 'heal' || P.state === 'whirl' || P.state === 'slam') return;
+  /* v14: 쿨다운 중에는 방어 패링 발동 불가 — 입력을 무시하고 짧은 불가 피드백만 낸다 */
+  if (state.realTime < P.guardReadyAt) { guardDenied(); return; }
   if (P.state === 'guard') {
-    // re-press refreshes the parry window
+    // re-press refreshes the parry window (쿨다운이 끝난 뒤에만)
     P.guardStart = state.realTime; P.parryUsed = false; P.guardReleaseAt = 0; P.parryFlash = 0.16;
     P.guardAir = !P.grounded;
+    P.guardReadyAt = state.realTime + PARRY_CD;
     sfx('guardup');
     return;
   }
   if (P.state === 'attack' && P.stateT < 0.08) return;
   P.state = 'guard'; P.stateT = 0; P.guardStart = state.realTime; P.parryUsed = false; P.guardReleaseAt = 0; P.parryFlash = 0.2;
   P.guardAir = !P.grounded;
+  P.guardReadyAt = state.realTime + PARRY_CD;
   P.comboReset = 0.42; P.comboStep = -1;
   hideSlashes();
   if (P.grounded) P.vel.set(0, 0, 0);
@@ -8153,6 +8209,16 @@ function doMeleeHit(step) {
     if (step !== 2 && dot < arcDot) continue;
     breakPot(pot, dirN.set(dx / d, 0, dz / d)); hitAny = true;
   }
+  /* v14: 부서지는 수정 군락 · 항아리 — 공격으로 부수면 바람의 결정이 떨어진다 */
+  for (let i = 0; i < V14.breakables.length; i++) {
+    const b = V14.breakables[i]; if (!b.alive) continue;
+    if (Math.abs(b.y - P.pos.y) > 2.8) continue;
+    const dx = b.x - P.pos.x, dz = b.z - P.pos.z, d = Math.hypot(dx, dz) || 1e-4;
+    if (d > range + 0.55) continue;
+    const dot = (dx * fx + dz * fz) / d;
+    if (step !== 2 && dot < arcDot) continue;
+    v14Break(b); hitAny = true;
+  }
   for (let i = 0; i < hazards.length; i++) {
     const h = hazards[i]; if (h.type !== 'orb' || !h.alive) continue;
     const dx = h.pos.x - P.pos.x, dz = h.pos.z - P.pos.z, d = Math.hypot(dx, dz) || 1e-4;
@@ -8197,7 +8263,10 @@ function perfectParry(srcPos, dmg, kb, opts) {
   opts = opts || {};
   const airGuard = (!P.grounded || P.guardAir);       /* v11: 공중 방어 - 기본 해금 */
   const airBonus = airGuard && SK.airParry;          /* p2+/유물: 히트스톱 + 체공 + 소폭 재도약(vy 6.5) + 이중 도약 리셋 */
-  P.parryUsed = true; P.invuln = 0.5; P.parryFlash = 0.42;
+  /* v14: 방어 패링 성공 — 들어온 이 1타만 무피해로 막는다. 잔여 무적(i-frame)은 남기지 않는다(0.00초).
+     쿨다운은 성공 시점부터 다시 1.0초. */
+  P.parryUsed = true; P.parryFlash = 0.42;
+  P.guardReadyAt = Math.max(P.guardReadyAt, state.realTime + PARRY_CD);
   P.parryStreak = (state.realTime - stats.lastParryT < 3.5) ? P.parryStreak + 1 : 1;
   stats.lastParryT = state.realTime;
   stats.parries++; stats.streak = P.parryStreak; stats.bestStreak = Math.max(stats.bestStreak, P.parryStreak);
@@ -8221,7 +8290,9 @@ function perfectParry(srcPos, dmg, kb, opts) {
       const sd = Math.hypot(srcE.pos.x - P.pos.x, srcE.pos.z - P.pos.z);
       const reach = srcE.kind === 'boss' ? 8.5 : 6.5;
       if (sd <= reach) {
-        stunEnemy(srcE, srcE.kind === 'boss' ? 0.42 : 0.55, P.pos);
+        /* v14: 기본 방어 패링은 상대 기절/경직 0.00초 — 약한 넉백 · 팅 소리 · 스파크만.
+           후반 스킬(p4 수호자의 분노)을 해금하면 그때만 짧은 경직(+0.15초)이 붙는다. */
+        if (SK.parryStun > 0) { const pst = srcE.kind === 'boss' ? Math.min(SK.parryStun, 0.08) : SK.parryStun; stunEnemy(srcE, pst, P.pos); }
         parryKnockback(srcE, 6.5, 0xbfe4ff);   /* v13: 가드 패링 넉백 16 → 6.5 (약 40%) — 연출은 유지, 밀려나는 거리만 축소 */
         sfx('knock'); state.camShake = Math.max(state.camShake, 0.45);
         stats.parryKnockbacks = (stats.parryKnockbacks || 0) + 1;
@@ -8240,18 +8311,18 @@ function perfectParry(srcPos, dmg, kb, opts) {
       P.airHangT = 0.34;
       P.vel.multiplyScalar(0.2);
       state.hitstop = Math.max(state.hitstop, 0.14);
-      P.invuln = Math.max(P.invuln, 0.55);
       spawnFxRing(new THREE.Vector3(P.pos.x, P.pos.y + 0.1, P.pos.z), { color: 0x9fe8ff, r0: 0.4, r1: 3.2, dur: 0.34, yOff: 0.05, opacity: 0.85 });
       spawnBurst(new THREE.Vector3(P.pos.x, P.pos.y + 0.9, P.pos.z), 0xbfe8ff, 12, 5.2, { grav: 0.3, size: 1.25 });
     } else {
-      /* v11: 기본 공중 방어 — 무피해만, 반등·체공 보너스 없음 */
+      /* v11: 기본 공중 방어 — 무피해만, 반등·체공 보너스 없음 (v14: 잔여 무적 없음) */
       P.guardAir = false;
-      P.invuln = Math.max(P.invuln, 0.35);
     }
   }
   /* 투사체(마력구)는 튕겨낸다 — 기본 반사, p2~p4에서 반사 피해가 커진다 */
   if (opts.orb && opts.orb.alive) reflectOrb(opts.orb, opts.src && opts.src.alive ? opts.src : null);
   P.riposteReady = 0; P.riposteTarget = null; P.autoRiposteAt = 0;
+  /* v14: 방어 패링은 이 1타로 끝 — 가드 자세를 내리고(후딜 없음) 잔여 무적 0. 후속 타격은 그대로 피격된다 */
+  if (!airGuard) { P.state = 'move'; P.stateT = 0; P.guardReleaseAt = 0; }
   P.hurtKb.set(0, 0, 0);
   return false;
 }
@@ -11009,6 +11080,7 @@ function updateInteractions() {
   for (let i = 0; i < STELES.length; i++) { const s = STELES[i]; const d = Math.hypot(P.pos.x - s.x, P.pos.z - s.z); if (d < 2.8 && d < bd) { bd = d; best = { type: 'stele', obj: s }; } }
   for (let i = 0; i < NPCS.length; i++) { const q = NPCS[i]; const d = Math.hypot(P.pos.x - q.x, P.pos.z - q.z); if (d < 3.0 && d < bd) { bd = d; best = { type: 'npc', obj: q }; } }
   for (let i = 0; i < DUNGEON_CHESTS.length; i++) { const c = DUNGEON_CHESTS[i]; if (c.claimed) continue; const d = Math.hypot(P.pos.x - c.x, P.pos.z - c.z); if (d < 2.9 && d < bd) { bd = d; best = { type: 'chest', obj: c }; } }
+  for (let i = 0; i < V14.chests.length; i++) { const c = V14.chests[i]; if (c.opened) continue; const d = Math.hypot(P.pos.x - c.x, P.pos.z - c.z); if (d < 2.8 && Math.abs(P.pos.y - c.y) < 2.5 && d < bd) { bd = d; best = { type: 'v14chest', obj: c }; } }
   for (let i = 0; i < TRAIN_DUMMIES.length; i++) { const dm = TRAIN_DUMMIES[i]; const d = Math.hypot(P.pos.x - dm.pos.x, P.pos.z - dm.pos.z); if (d < 3.2 && d < bd) { bd = d; best = { type: 'dummy', obj: dm }; } }
   nearInteract = best;
   if (best) {
@@ -11017,6 +11089,7 @@ function updateInteractions() {
     if (best.type === 'warp') txt = progress.warps[w.id] ? w.name + ' · 월드맵/워프 열기' : w.name + ' · 워프 비석 해금';
     else if (best.type === 'npc') txt = w.name + ' · 말 걸기';
     else if (best.type === 'chest') txt = '✨ 성소 보상 상자 · 열기';
+    else if (best.type === 'v14chest') txt = (w.puzzle ? '🧩 퍼즐 보상 상자 · 열기' : '🎁 숨겨진 보물상자 · 열기');
     else if (best.type === 'dummy') txt = w.name + ' · 공격해 연습';
     else txt = w.title + (progress.steles[w.id] ? ' (읽음)' : ' · 비석 읽기');
     if (interactTextEl.textContent !== txt) interactTextEl.textContent = txt;
@@ -11041,6 +11114,22 @@ function interact() {
     spawnBurst(new THREE.Vector3(c.x, c.y + 1.2, c.z), 0xffe08a, 24, 6.5, { grav: -1.5, size: 1.5 });
     showBanner('✨ 성소 보상 획득!', '상자를 열고 바람의 마을로 귀환합니다…', 2.6);
     setTimeout(function () { returnToVillage(c); }, 1500);
+    return true;
+  }
+  if (nearInteract.type === 'v14chest') {
+    /* v14: 숨겨진 보물상자 — 바람의 결정 + 생명력/마나 파편 + 로어 일지 조각 */
+    const c = o; if (c.opened) return false;
+    c.opened = true; v14EnsurePr().chests[c.id] = true; saveProgressSoon();
+    if (c.lid) c.lid.rotation.x = -1.15; if (c.glow) c.glow.material.opacity = 0.08; if (c.col) c.col.off = true;
+    grantCrystal(c.reward === 'life' ? 8 : 10, new THREE.Vector3(c.x, c.y + 1.2, c.z), '숨겨진 보물상자');
+    if (c.reward === 'life') grantMaxHp(2, '생명력 파편 · 최대 체력 +2');
+    else { P.mana = P.maxMana; popup('✦ 마나 파편 — 마나 완전 회복', P.pos.clone().add(new THREE.Vector3(0, 2.5, 0)), 'mana'); }
+    if (V14.lore[c.id]) journalUnlock('lore_' + c.id);
+    sfx('unlock'); flashParry();
+    spawnFxRing(new THREE.Vector3(c.x, c.y + 0.1, c.z), { color: 0xffe08a, r0: 0.4, r1: 4.2, dur: 0.5, yOff: 1.0, opacity: 0.9 });
+    spawnBurst(new THREE.Vector3(c.x, c.y + 1.1, c.z), 0xffe08a, 22, 6.2, { grav: -1.4, size: 1.45 });
+    const lore = V14.lore[c.id];
+    if (lore) showBanner('🎁 ' + lore.title, lore.text, 3.4);
     return true;
   }
   if (nearInteract.type === 'warp') {
@@ -11104,6 +11193,14 @@ function updatePlayerVertical(dt) {
     if (gy < P.pos.y - 0.95) {
       P.grounded = false; P.vy = 0; P.airTime = 0; P.gliding = false;
     } else {
+      /* v14: 점프 패드(바람 상승기류) — 발을 디디면 위로 튕겨 오른다 */
+      const vpL = (P.state !== 'roll' && P.state !== 'hurt' && P.state !== 'guard') ? v14PlatUnder(px, pz, gy) : null;
+      if (vpL && vpL.launch) {
+        P.pos.y = gy; P.vy = vpL.launch; P.grounded = false; P.airTime = 0; P.gliding = false; P.usedDoubleJump = false; P.safeX = px; P.safeZ = pz;
+        sfx('jump'); spawnFxRing(new THREE.Vector3(px, gy + 0.1, pz), { color: 0xbfe8ff, r0: 0.4, r1: 2.6, dur: 0.32, yOff: 0.08, opacity: 0.85 });
+        spawnBurst(new THREE.Vector3(px, gy + 0.5, pz), 0xcff4ff, 12, 5.0, { grav: 0.4, size: 1.15 });
+        return;
+      }
       P.pos.y += (gy - P.pos.y) * Math.min(1, dt * 18);
       if (Math.abs(gy - P.pos.y) > 2.2) P.pos.y = gy;
       P.vy = 0; P.gliding = false;
@@ -11166,6 +11263,16 @@ function updatePlayerVertical(dt) {
       if (P.vy < -15) { state.camShake = Math.max(state.camShake, 0.28); sfx('slam'); }
     }
     P.pos.y = gy2; P.vy = 0; P.grounded = true; P.gliding = false; P.airTime = 0; P.usedDoubleJump = false; P.airHangT = 0; P.guardAir = false;
+    /* v14: 탄성 버섯 갓 / 점프 패드 — 착지하면 위로 튕긴다 */
+    const vpB = v14PlatUnder(P.pos.x, P.pos.z, gy2);
+    if (vpB && (vpB.bounce || vpB.launch) && P.state !== 'roll' && P.state !== 'hurt') {
+      P.vy = vpB.bounce || vpB.launch; P.grounded = false; P.airTime = 0; P.gliding = false; P.usedDoubleJump = false; P.airHangT = 0;
+      vpB.squash = 1;
+      sfx('spring'); spawnFxRing(new THREE.Vector3(P.pos.x, gy2 + 0.1, P.pos.z), { color: vpB.bounce ? 0xc59bff : 0xbfe8ff, r0: 0.4, r1: 2.4, dur: 0.3, yOff: 0.06, opacity: 0.85 });
+      spawnBurst(new THREE.Vector3(P.pos.x, gy2 + 0.4, P.pos.z), vpB.bounce ? 0xd8c8ff : 0xcff4ff, 10, 4.6, { grav: 0.5, size: 1.1 });
+      P.safeX = P.pos.x; P.safeZ = P.pos.z;
+      return;
+    }
   }
   if (P.grounded) { P.safeX = P.pos.x; P.safeZ = P.pos.z; }
 }
@@ -11367,6 +11474,8 @@ function updatePlayer(dt) {
   }
   P.yaw += shortestAngle(P.targetYaw - P.yaw) * Math.min(1, dt * 16);
   updateInteractions();
+  /* v14: 현재 밟고 있는 v14 발판(승차 동기화 · 체크포인트 기록용) */
+  P.v14Ride = (P.grounded && P.state !== 'dead') ? v14PlatUnder(P.pos.x, P.pos.z, P.pos.y) : null;
 }
 
 function updateHeroVisual(dt) {
@@ -11493,7 +11602,7 @@ function updateHeroVisual(dt) {
   if (P.state === 'cast' || P.state === 'attack' || P.state === 'airattack' || P.state === 'whirl' || P.state === 'slam') { H.swordGlow.material.opacity = P.state === 'airattack' ? 0.9 : 0.75; H.swordGlow.scale.setScalar(P.state === 'airattack' ? 1.85 : 1.6); H.swordGlow.material.color.setHex(P.state === 'whirl' || P.state === 'slam' ? 0x8fe8ff : 0x9fe9ff); }
   else if (P.state === 'riposte') { H.swordGlow.material.opacity = 0.95; H.swordGlow.scale.setScalar(2.0); H.swordGlow.material.color.setHex(0xffb04a); }
   else if (P.state === 'heal') { H.swordGlow.material.opacity = 0.55; H.swordGlow.scale.setScalar(1.3); H.swordGlow.material.color.setHex(0x8bf5a8); }
-  else if (P.state === 'guard') { const gwin = inWindow || P.parryFlash > 0; H.swordGlow.material.opacity = P.parryFlash > 0 ? 1.0 : (gwin ? 0.9 : 0.5); H.swordGlow.scale.setScalar(P.parryFlash > 0 ? 2.1 : (gwin ? 1.7 : 1.35)); H.swordGlow.material.color.setHex(gwin ? 0xffe27a : 0x9fd8ff); }
+  else if (P.state === 'guard') { const gwin = inWindow || P.parryFlash > 0; const gcool = state.realTime < P.guardReadyAt; H.swordGlow.material.opacity = P.parryFlash > 0 ? 1.0 : (gwin ? 0.9 : (gcool ? 0.28 : 0.5)); H.swordGlow.scale.setScalar(P.parryFlash > 0 ? 2.1 : (gwin ? 1.7 : 1.35)); H.swordGlow.material.color.setHex(gwin ? 0xffe27a : (gcool ? 0x6f8aa8 : 0x9fd8ff)); }
   else { H.swordGlow.material.opacity = 0.26; H.swordGlow.scale.setScalar(0.9); H.swordGlow.material.color.setHex(0x9fe9ff); }
   // heal aura
   const auraTarget = P.state === 'heal' ? (0.62 + Math.sin(t * 16) * 0.18) : 0;
@@ -11544,8 +11653,15 @@ function updateCamera(rawDt) {
   } else {
     _camV.set(P.pos.x + P.vel.x * 0.16, P.pos.y + 1.15, P.pos.z + P.vel.z * 0.16);
     camLook.lerp(_camV, 1 - Math.exp(-rawDt * 5.5));
+    /* v14: 카메라 수평 회전(요) + 구조물 가림 자동 당김(occlusion) */
+    camState.cur += shortestAngle(camState.target - camState.cur) * Math.min(1, rawDt * 9);
+    updateCamBasis();
     const zoomF = 1 - clamp(state.camZoom, 0, 0.3);
-    _camV.copy(camLook).addScaledVector(CAM_OFF, zoomF);
+    _camV.copy(camLook).addScaledVector(camOffRot, zoomF);
+    const occT = camOccFactor(camLook, _camV);
+    const targetOcc = occT < 0.985 ? Math.max(0.02, occT * 0.80) : 1;
+    camState.occ += (targetOcc - camState.occ) * Math.min(1, rawDt * (targetOcc < camState.occ ? 13 : 4));
+    if (camState.occ < 0.999) _camV.copy(camLook).addScaledVector(camOffRot, zoomF * camState.occ);
     camera.position.lerp(_camV, 1 - Math.exp(-rawDt * 4.2));
     const s = state.camShake;
     if (s > 0.002) {
@@ -11560,6 +11676,1044 @@ function updateCamera(rawDt) {
   state.camKickX *= Math.exp(-rawDt * 17); state.camKickZ *= Math.exp(-rawDt * 17);
   state.camZoom = Math.max(0, state.camZoom - rawDt * (0.7 + state.camZoom * 9));
 }
+
+
+
+/* ============================================================================
+   v14: 카메라 수평 회전(요) + 구조물 가림 자동 당김(occlusion)
+   - I / [ : 왼쪽 45° 회전, O / ] : 오른쪽 45° 회전, P : 기본 시점 리셋, HUD 📷 버튼 : 45°씩 순환
+   - 회전해도 이동 방향은 카메라 기준(camForward / camRight)으로 자동 정렬된다
+   - 플레이어와 카메라 사이에 큰 구조물이 들어오면 카메라를 그 앞으로 부드럽게 당긴다
+   ============================================================================ */
+const CAM_AZ_STEP = Math.PI / 4;
+const CAM_F0 = new THREE.Vector3(8, 0, -20).normalize();
+const CAM_R0 = new THREE.Vector3(20, 0, 8).normalize();
+const camState = { target: 0, cur: 0, occ: 1 };
+const camOffRot = new THREE.Vector3().copy(CAM_OFF);
+function updateCamBasis() {
+  const a = camState.cur, ca = Math.cos(a), sa = Math.sin(a);
+  camOffRot.set(CAM_OFF.x * ca + CAM_OFF.z * sa, CAM_OFF.y, -CAM_OFF.x * sa + CAM_OFF.z * ca);
+  camForward.set(CAM_F0.x * ca + CAM_F0.z * sa, 0, -CAM_F0.x * sa + CAM_F0.z * ca);
+  camRight.set(CAM_R0.x * ca + CAM_R0.z * sa, 0, -CAM_R0.x * sa + CAM_R0.z * ca);
+}
+function camDegNow() { let d = Math.round(camState.target * 180 / Math.PI); if (d > 180) d -= 360; if (d <= -180) d += 360; return d; }
+function rotateCamera(dir) {
+  let t = camState.target + dir * CAM_AZ_STEP;
+  while (t > Math.PI) t -= Math.PI * 2; while (t <= -Math.PI) t += Math.PI * 2;
+  camState.target = t;
+  const d = camDegNow();
+  const b = document.getElementById('camBtn');
+  if (b) { b.title = '카메라 회전 — 현재 ' + (d === 0 ? '기본' : d + '°') + ' (I · O 회전 / P 초기화 / 📷 버튼)'; b.classList.remove('pop'); void b.offsetWidth; b.classList.add('pop'); }
+  if (state.started) { sfx('open'); showExploreHint('📷 카메라 시점 ' + (d === 0 ? '기본' : (d > 0 ? '+' : '') + d + '°') + ' — I·O 회전 · P 초기화', 1.3); }
+}
+function resetCamera() {
+  camState.target = 0;
+  const b = document.getElementById('camBtn'); if (b) b.title = '카메라 회전 — 현재 기본 (I · O 회전 / P 초기화 / 📷 버튼)';
+  if (state.started) { sfx('open'); showExploreHint('📷 카메라 기본 시점', 1.1); }
+}
+/* 세그먼트 from→to 가 큰 구조물 콜라이더에 처음 가려지는 지점 t(0..1). 가려지지 않으면 1 */
+function camOccFactor(from, to) {
+  const ax = from.x, ay = from.y, az = from.z, bx = to.x, by = to.y, bz = to.z;
+  const dx = bx - ax, dz = bz - az;
+  let best = 1;
+  for (let i = 0; i < colliders.length; i++) {
+    const c = colliders[i]; if (c.off) continue;
+    if (c.box) { if (c.hw < 1.1 && c.hd < 1.1) continue; } else { if (c.r < 0.9) continue; }
+    const rr0 = c.box ? Math.hypot(c.hw, c.hd) : c.r;
+    const mx = (ax + bx) * 0.5, mz = (az + bz) * 0.5, half = Math.hypot(dx, dz) * 0.5 + rr0 + 0.2;
+    if (Math.abs(mx - c.x) > half || Math.abs(mz - c.z) > half) continue;
+    let yLo = c.yMin, yHi = c.yMax;
+    if (yLo === undefined || yHi === undefined) {
+      const gy = floorY(c.x, c.z);
+      if (yLo === undefined) yLo = gy - 1.0;
+      if (yHi === undefined) yHi = c.box ? gy + (Math.min(c.hw, c.hd) < 0.4 ? 1.5 : 6.5) : gy + Math.max(2.0, c.r * 1.6);
+    }
+    let tHit = -1;
+    if (!c.box) {
+      const fx = ax - c.x, fz = az - c.z, rr = c.r + 0.12;
+      const a2 = dx * dx + dz * dz;
+      if (a2 < 1e-6) continue;
+      const b2 = 2 * (fx * dx + fz * dz), c2 = fx * fx + fz * fz - rr * rr;
+      if (c2 <= 0) continue;                       /* 시작점이 이미 콜라이더 안이면 무시 */
+      const disc = b2 * b2 - 4 * a2 * c2;
+      if (disc < 0) continue;
+      const t = (-b2 - Math.sqrt(disc)) / (2 * a2);
+      if (t < 0.02 || t > 1) continue;
+      tHit = t;
+    } else {
+      const cs = c.cs, sn = c.sn;
+      const lax = (ax - c.x) * cs - (az - c.z) * sn, laz = (ax - c.x) * sn + (az - c.z) * cs;
+      const ldx = dx * cs - dz * sn, ldz = dx * sn + dz * cs;
+      const hw = c.hw + 0.12, hd = c.hd + 0.12;
+      let tmin = 0, tmax = 1;
+      if (Math.abs(ldx) < 1e-6) { if (Math.abs(lax) > hw) continue; }
+      else { let t1 = (-hw - lax) / ldx, t2 = (hw - lax) / ldx; if (t1 > t2) { const tt = t1; t1 = t2; t2 = tt; } tmin = Math.max(tmin, t1); tmax = Math.min(tmax, t2); if (tmin > tmax) continue; }
+      if (Math.abs(ldz) < 1e-6) { if (Math.abs(laz) > hd) continue; }
+      else { let t1 = (-hd - laz) / ldz, t2 = (hd - laz) / ldz; if (t1 > t2) { const tt = t1; t1 = t2; t2 = tt; } tmin = Math.max(tmin, t1); tmax = Math.min(tmax, t2); if (tmin > tmax) continue; }
+      if (tmin < 0.02 || tmin > 1) continue;
+      tHit = tmin;
+    }
+    if (tHit >= best) continue;
+    const yAt = ay + (by - ay) * tHit;
+    if (yAt < yLo || yAt > yHi) continue;
+    best = tHit;
+  }
+  return best;
+}
+updateCamBasis();
+
+/* ============================================================================
+   v14: 던전 진입로 점프맵 · 랜드마크 · 시각 볼거리 · 사이드 컨텐츠
+   ============================================================================ */
+function v14PlatUnder(x, z, y) {
+  for (let i = 0; i < V14_PLATS.length; i++) {
+    const p = V14_PLATS[i];
+    if (!p.active) continue;
+    if (Math.abs(p.y - y) > 0.35) continue;
+    const dx = x - p.x, dz = z - p.z;
+    if (dx * dx + dz * dz <= (p.r + 0.04) * (p.r + 0.04)) return p;
+  }
+  return null;
+}
+function v14JumpReach(dy) {           /* 기본 점프(vy 10.6 · g 24 · 이동 7.3)로 높이 dy 에 닿는 수평 거리(하강 교차) */
+  const disc = 10.6 * 10.6 - 48 * dy;
+  if (disc < 0) return -1;
+  return 7.3 * (10.6 + Math.sqrt(disc)) / 24;
+}
+function v14EnsurePr() {
+  if (!progress.v14) progress.v14 = { chests: {}, vistas: {}, challenges: {}, puzzles: {}, bonfires: {}, lore: {}, broken: {} };
+  const pr = progress.v14;
+  if (!pr.chests) pr.chests = {}; if (!pr.vistas) pr.vistas = {}; if (!pr.challenges) pr.challenges = {};
+  if (!pr.puzzles) pr.puzzles = {}; if (!pr.bonfires) pr.bonfires = {}; if (!pr.lore) pr.lore = {}; if (!pr.broken) pr.broken = {};
+  return pr;
+}
+function v14Counts() {
+  const pr = v14EnsurePr();
+  const c = { chests: 0, vistas: 0, challenges: 0, puzzles: 0, bonfires: 0 };
+  let total = 0, max = 0;
+  const groups = [['chests', V14.chests], ['vistas', V14.vistas], ['challenges', V14.challenges], ['puzzles', V14.puzzles], ['bonfires', V14.bonfires]];
+  for (let g = 0; g < groups.length; g++) {
+    const key = groups[g][0], arr = groups[g][1];
+    for (let i = 0; i < arr.length; i++) { if (pr[key][arr[i].id]) c[key]++; }
+    max += arr.length; total += c[key];
+  }
+  c.total = total; c.max = max;
+  return c;
+}
+function v14SummaryHtml() {
+  const c = v14Counts();
+  return '<span>🎁 상자 <b>' + c.chests + '/' + V14.chests.length + '</b></span><span>🔥 모닥불 <b>' + c.bonfires + '/' + V14.bonfires.length + '</b></span><span>⚡ 도전 <b>' + c.challenges + '/' + V14.challenges.length + '</b></span><span>🌄 전망대 <b>' + c.vistas + '/' + V14.vistas.length + '</b></span><span>🧩 퍼즐 <b>' + c.puzzles + '/' + V14.puzzles.length + '</b></span>';
+}
+function v14FallRespawn(zone) {
+  const s = zone.lastSafe || zone.startSafe || { x: P.safeX, y: floorY(P.safeX, P.safeZ), z: P.safeZ };
+  P.pos.set(s.x, s.y + 0.05, s.z); P.vel.set(0, 0, 0); P.vy = 0; P.grounded = true; P.gliding = false; P.airTime = 0; P.usedDoubleJump = false; P.airHangT = 0;
+  if (P.state !== 'dead') { P.state = 'move'; P.stateT = 0; }
+  P.hurtKb.set(0, 0, 0); P.invuln = Math.max(P.invuln, 0.7);
+  sfx('dodge');
+  popup('💨 바람이 떠받쳐 주었다 — 체크포인트 복귀!', new THREE.Vector3(s.x, s.y + 2.2, s.z), 'dodge');
+  spawnFxRing(new THREE.Vector3(s.x, s.y + 0.1, s.z), { color: 0x9fe8ff, r0: 0.4, r1: 2.8, dur: 0.4, yOff: 0.1, opacity: 0.8 });
+  spawnBurst(new THREE.Vector3(s.x, s.y + 1.0, s.z), 0xcff4ff, 14, 4.6, { grav: 0.4, size: 1.2 });
+  state.camShake = Math.max(state.camShake, 0.18);
+  zone.respawnFlash = 0.5;
+}
+function v14Break(b) {
+  if (!b.alive) return;
+  b.alive = false; if (b.mesh) b.mesh.visible = false; if (b.col) b.col.off = true;
+  const pos = new THREE.Vector3(b.x, b.y + 0.3, b.z);
+  spawnBurst(pos, b.kind === 'pot' ? 0xd98c5f : 0x9fe8ff, 16, 4.8, { size: 1.15 });
+  spawnBurst(pos, 0xfff0d8, 6, 2.6, { grav: -1, size: 1.5 });
+  sfx('brake'); state.camShake = Math.max(state.camShake, 0.15);
+  const pr = v14EnsurePr();
+  if (!pr.broken[b.id]) { pr.broken[b.id] = true; saveProgressSoon(); grantCrystal(2, new THREE.Vector3(b.x, b.y + 1.0, b.z), b.kind === 'pot' ? '항아리' : '수정 군락'); }
+  else spawnPickup(pos, Math.random() < 0.5 ? 'heart' : 'mana');
+}
+let v14AmbT = 0;
+function updateV14(dt) {
+  const t = state.realTime;
+  const pr = v14EnsurePr();
+  /* 1) 움직이는 발판: 위치 갱신 → 승차 캐리 */
+  for (let i = 0; i < V14.movers.length; i++) {
+    const p = V14.movers[i];
+    if (!p.move) continue;
+    const px = p.x, py = p.y, pz = p.z;
+    if (!p.frozen) {
+      const m = p.move;
+      if (m.type === 'v') p.y = p.baseY + m.amp * Math.sin(t * m.spd + p.ph);
+      else if (m.type === 'h') { const o = m.amp * Math.sin(t * m.spd + p.ph); p.x = p.baseX + p.zone.lx * o; p.z = p.baseZ + p.zone.lz * o; }
+      else if (m.type === 'circle') { const a = t * m.spd + p.ph; p.x = p.baseX + Math.cos(a) * m.amp; p.z = p.baseZ + Math.sin(a) * m.amp; }
+    }
+    p.dx = p.x - px; p.dy = p.y - py; p.dz = p.z - pz;
+    if (p.group) p.group.position.set(p.x, p.y, p.z);
+    if (p.kind === 'gear' && p.group) p.group.rotation.y += dt * 1.5;
+    if (state.started && P.grounded && P.v14Ride === p && P.state !== 'dead') {
+      P.pos.x += p.dx; P.pos.z += p.dz; if (p.dy > 0) P.pos.y += p.dy;
+      if (p.dx || p.dz) sweptColliders(P.pos, P.radius, P.pos.x - p.dx, P.pos.z - p.dz);
+    }
+  }
+  /* 2) 탄성 버섯 갓 스쿼시 애니메이션 */
+  for (let i = 0; i < V14_PLATS.length; i++) {
+    const p = V14_PLATS[i];
+    if (p.bounce && p.group) {
+      const s = p.squash || 0;
+      if (s > 0.002) { p.squash = s - dt * 4.5; p.group.scale.set(1 + s * 0.22, 1 - s * 0.42, 1 + s * 0.22); } else if (p.group.scale.y !== 1) p.group.scale.set(1, 1, 1);
+    }
+  }
+  /* 3) 모닥불 — 휴식/회복 + 체크포인트 */
+  for (let i = 0; i < V14.bonfires.length; i++) {
+    const b = V14.bonfires[i];
+    if (b.cd > 0) b.cd = Math.max(0, b.cd - dt);
+    const tx = Math.abs(P.pos.x - b.x), tz = Math.abs(P.pos.z - b.z);
+    if (tx < 46 && tz < 46) {
+      const fl = 0.72 + 0.28 * Math.sin(t * 11 + i * 2.1) * Math.sin(t * 5.3 + i);
+      if (b.glow) { b.glow.material.opacity = (b.cd > 0 ? 0.3 : 0.62) * fl; b.glow.scale.setScalar(b.cd > 0 ? 1.9 : 2.5 + fl * 0.4); }
+      if (b.flame) b.flame.scale.set(0.9 + fl * 0.2, 0.85 + fl * 0.32, 0.9 + fl * 0.2);
+      if (state.started && P.state !== 'dead' && b.cd <= 0 && Math.hypot(P.pos.x - b.x, P.pos.z - b.z) < 2.7 && Math.abs(P.pos.y - b.y) < 2.4) {
+        if (!pr.bonfires[b.id]) { pr.bonfires[b.id] = true; saveProgressSoon(); }
+        if (P.hp < P.maxHp) {
+          const gained = healPlayer(10, {}); stats.bonfires = (stats.bonfires || 0) + 1;
+          sfx('heal'); popup('🔥 모닥불 휴식 +' + gained + ' HP', P.pos.clone().add(new THREE.Vector3(0, 2.25, 0)), 'heal');
+          spawnFxRing(new THREE.Vector3(b.x, b.y, b.z), { color: 0xffb85a, r0: 0.4, r1: 3.2, dur: 0.5, yOff: 0.12, opacity: 0.85 });
+          spawnBurst(new THREE.Vector3(b.x, b.y + 0.8, b.z), 0xffc46a, 14, 4.2, { grav: -1.2, size: 1.3 });
+        }
+        b.cd = 25;
+        if (b.zone) b.zone.lastSafe = { x: b.x + 1.4, y: b.y, z: b.z + 1.2 };
+      }
+      if (Math.random() < dt * (LITE ? 3 : 7)) spawnP(b.x + rand(-0.35, 0.35), b.y + 0.5, b.z + rand(-0.35, 0.35), rand(-0.2, 0.2), rand(1.2, 2.6), rand(-0.2, 0.2), rand(0.5, 0.9), rand(0.5, 1.0), Math.random() < 0.5 ? 0xffc46a : 0xff8a3c, -0.4, 0.4, 0.85);
+    }
+  }
+  /* 4) 룬 압력판 퍼즐 → 지름길 다리 + 보물문 개방 */
+  for (let pi = 0; pi < V14.puzzles.length; pi++) {
+    const pz = V14.puzzles[pi];
+    if (pz.solved) continue;
+    let nearAny = false;
+    for (let k = 0; k < pz.plates.length; k++) {
+      const pl = pz.plates[k];
+      if (Math.abs(P.pos.x - pl.x) < 24 && Math.abs(P.pos.z - pl.z) < 24) nearAny = true;
+      if (!pl.on && state.started && P.grounded && Math.abs(P.pos.y - pl.y) < 0.7 && Math.hypot(P.pos.x - pl.x, P.pos.z - pl.z) < 1.55) {
+        pl.on = true; if (pl.ringMat) pl.ringMat.opacity = 0.95; if (pl.glow) pl.glow.material.opacity = 0.8;
+        sfx('sp'); spawnFxRing(new THREE.Vector3(pl.x, pl.y + 0.04, pl.z), { color: 0x9fe8ff, r0: 0.3, r1: 2.0, dur: 0.36, yOff: 0.05, opacity: 0.9 });
+        spawnBurst(new THREE.Vector3(pl.x, pl.y + 0.4, pl.z), 0x9fe8ff, 10, 3.4, { grav: -1.2, size: 1.1 });
+        const done = pz.plates.filter(function (q) { return q.on; }).length;
+        showExploreHint('🧩 룬 압력판 ' + done + ' / ' + pz.plates.length + ' — ' + pz.name, 2.2);
+      }
+    }
+    if (nearAny) for (let k = 0; k < pz.plates.length; k++) { const pl = pz.plates[k]; if (pl.ringMat && !pl.on) pl.ringMat.opacity = 0.35 + 0.2 * Math.sin(t * 3 + k * 1.7); }
+    const all = pz.plates.length > 0 && pz.plates.every(function (q) { return q.on; });
+    if (all) {
+      pz.solved = true; pr.puzzles[pz.id] = true; saveProgressSoon();
+      for (let k = 0; k < pz.bridge.length; k++) { const bp = pz.bridge[k]; bp.active = true; if (bp.group) bp.group.visible = true; }
+      if (pz.barrier) { if (pz.barrier.col) pz.barrier.col.off = true; if (pz.barrier.group) pz.barrier.group.visible = false; }
+      sfx('unlock'); state.camShake = Math.max(state.camShake, 0.3);
+      if (pz.bridge.length) spawnFxRing(new THREE.Vector3(pz.bridge[0].x, pz.bridge[0].y + 0.1, pz.bridge[0].z), { color: 0xffe27a, r0: 0.4, r1: 5.2, dur: 0.6, yOff: 0.1, opacity: 0.9 });
+      showBanner('🧩 룬 퍼즐 해결 — ' + pz.name + '!', '지름길 다리와 보물문이 열렸다', 2.9);
+      if (pz.treasurePlat) spawnBurst(new THREE.Vector3(pz.treasurePlat.x, pz.treasurePlat.y + 1.2, pz.treasurePlat.z), 0xffe27a, 18, 5.0, { grav: -1.2, size: 1.3 });
+    }
+  }
+  /* 5) 필드 미니 챌린지 — 제한 시간 내 룬 링 연속 통과 */
+  for (let ci = 0; ci < V14.challenges.length; ci++) {
+    const ch = V14.challenges[ci];
+    if (ch.cd > 0) ch.cd = Math.max(0, ch.cd - dt);
+    if (ch.state === 'done') { if (ch.ringGroup && ch.ringGroup.visible) ch.ringGroup.visible = false; continue; }
+    const sdx = P.pos.x - ch.start.x, sdz = P.pos.z - ch.start.z;
+    const near = Math.abs(sdx) < 30 && Math.abs(sdz) < 30;
+    if (ch.state === 'idle') {
+      if (near && state.started && P.state !== 'dead' && ch.cd <= 0 && Math.hypot(sdx, sdz) < ch.start.r && Math.abs(P.pos.y - ch.start.y) < 2.4) {
+        ch.state = 'active'; ch.t = ch.timeLimit; ch.idx = 0;
+        if (ch.ringGroup) ch.ringGroup.visible = true;
+        for (let r = 0; r < ch.rings.length; r++) { ch.rings[r].mesh.visible = true; ch.rings[r].mesh.material.opacity = 0.9; }
+        sfx('chargeup'); showBanner('⚡ 필드 도전 — ' + ch.name, ch.timeLimit + '초 안에 빛나는 룬 링 ' + ch.rings.length + '개를 연속 통과하라!', 2.6);
+      }
+    } else if (ch.state === 'active') {
+      ch.t -= dt;
+      const rg = ch.rings[ch.idx];
+      if (rg) {
+        rg.mesh.rotation.z = t * 1.6;
+        const sc = 1 + 0.06 * Math.sin(t * 6);
+        rg.mesh.scale.setScalar(sc);
+        const ddx = P.pos.x - rg.x, ddz = P.pos.z - rg.z;
+        if (Math.hypot(ddx, ddz) < 2.0 && Math.abs((P.pos.y + 1.0) - rg.y) < 2.4) {
+          rg.mesh.visible = false; spawnFxRing(new THREE.Vector3(rg.x, rg.y, rg.z), { color: ch.color, r0: 0.3, r1: 2.6, dur: 0.3, yOff: 0, opacity: 0.9 });
+          spawnBurst(new THREE.Vector3(rg.x, rg.y, rg.z), ch.color, 10, 4.0, { grav: 0, size: 1.15 });
+          sfx('sp'); ch.idx++;
+          if (ch.idx >= ch.rings.length) {
+            ch.state = 'done'; pr.challenges[ch.id] = true; saveProgressSoon();
+            grantCrystal(10, new THREE.Vector3(P.pos.x, P.pos.y + 1.4, P.pos.z), '필드 도전');
+            journalUnlock('challenge_' + ch.id);
+            showBanner('⚡ 도전 성공!', ch.name + ' — 바람의 결정 +10', 2.8);
+            if (ch.ringGroup) ch.ringGroup.visible = false;
+          }
+        }
+      }
+      if (ch.state === 'active' && ch.t <= 0) {
+        ch.state = 'idle'; ch.cd = 4; ch.idx = 0; if (ch.ringGroup) ch.ringGroup.visible = false;
+        for (let r = 0; r < ch.rings.length; r++) ch.rings[r].mesh.visible = false;
+        sfx('deny'); popup('⏱️ 시간 초과!', P.pos.clone().add(new THREE.Vector3(0, 2.3, 0)), 'hurt');
+        showExploreHint('⚡ 시간 초과 — 시작 발판에 다시 서면 재도전할 수 있다', 2.2);
+      }
+    }
+  }
+  /* 6) 전망대 발견 */
+  for (let vi = 0; vi < V14.vistas.length; vi++) {
+    const v = V14.vistas[vi];
+    if (v.found) continue;
+    if (state.started && P.state !== 'dead' && Math.hypot(P.pos.x - v.x, P.pos.z - v.z) < v.r && Math.abs(P.pos.y - v.y) < 2.6) {
+      v.found = true; pr.vistas[v.id] = true; saveProgressSoon();
+      grantCrystal(3, new THREE.Vector3(v.x, v.y + 1.4, v.z), '전망대');
+      journalUnlock('vista_' + v.id);
+      sfx('unlock'); flashParry();
+      spawnFxRing(new THREE.Vector3(v.x, v.y + 0.1, v.z), { color: 0xffe08a, r0: 0.4, r1: 4.2, dur: 0.55, yOff: 0.12, opacity: 0.9 });
+      const vl = V14.vistaLore[v.id];
+      showBanner('🌄 전망대 — ' + (vl ? vl.title : v.id), (vl ? vl.text.slice(0, 44) : '') + '… (탐험 일지 B)', 3.2);
+    }
+  }
+  /* 7) 위험 지대 낙하 → 체크포인트 복귀 + 안전 발판 기록 */
+  if (state.started && P.state !== 'dead') {
+    for (let zi = 0; zi < V14.zones.length; zi++) {
+      const z = V14.zones[zi];
+      if (Math.abs(P.pos.x - z.ox) > 150 || Math.abs(P.pos.z - z.oz) > 150) { continue; }
+      const rx = P.pos.x - z.ox, rz = P.pos.z - z.oz;
+      const d = rx * z.ux + rz * z.uz, l = rx * z.lx + rz * z.lz;
+      if (d > z.hazD0 && d < z.hazD1 && Math.abs(l - z.hazL0) < z.hazHW && P.pos.y < z.failY) {
+        let hole = false;
+        for (let h = 0; h < z.holes.length; h++) if (Math.hypot(P.pos.x - z.holes[h][0], P.pos.z - z.holes[h][1]) < 2.9) hole = true;
+        if (!hole) v14FallRespawn(z);
+      }
+      if (P.grounded && z.respawnFlash > 0) z.respawnFlash -= dt;
+    }
+  }
+  /* 8) 로드 직후 1회 상태 복원 */
+  if (!V14.restored) {
+    V14.restored = true;
+    for (let i = 0; i < V14.chests.length; i++) { const c = V14.chests[i]; if (!c.opened && pr.chests[c.id]) { c.opened = true; if (c.lid) c.lid.rotation.x = -1.15; if (c.glow) c.glow.material.opacity = 0.08; if (c.col) c.col.off = true; } }
+    for (let i = 0; i < V14.puzzles.length; i++) {
+      const pz = V14.puzzles[i];
+      if (pr.puzzles[pz.id]) { pz.solved = true; for (let k = 0; k < pz.bridge.length; k++) { pz.bridge[k].active = true; if (pz.bridge[k].group) pz.bridge[k].group.visible = true; } if (pz.barrier && pz.barrier.col) pz.barrier.col.off = true; if (pz.barrier && pz.barrier.group) pz.barrier.group.visible = false; }
+    }
+    for (let i = 0; i < V14.challenges.length; i++) { if (pr.challenges[V14.challenges[i].id]) { V14.challenges[i].state = 'done'; if (V14.challenges[i].ringGroup) V14.challenges[i].ringGroup.visible = false; } }
+    for (let i = 0; i < V14.vistas.length; i++) { if (pr.vistas[V14.vistas[i].id]) V14.vistas[i].found = true; }
+    for (let i = 0; i < V14.breakables.length; i++) { const b = V14.breakables[i]; if (pr.broken[b.id]) { b.alive = false; if (b.mesh) b.mesh.visible = false; if (b.col) b.col.off = true; } }
+  }
+  /* 9) 테마 앰비언트 파티클 (플레이어 주변 · 가까운 길) */
+  v14AmbT -= dt;
+  if (v14AmbT <= 0 && state.started && P.state !== 'dead') {
+    v14AmbT = LITE ? 0.16 : 0.07;
+    let nz = null, nd = 1e9;
+    for (let zi = 0; zi < V14.zones.length; zi++) { const z = V14.zones[zi]; const dd = Math.hypot(P.pos.x - z.ax, P.pos.z - z.az); if (dd < z.ambR && dd < nd) { nd = dd; nz = z; } }
+    if (nz) {
+      const col = nz.ambCols[(Math.random() * nz.ambCols.length) | 0];
+      const a = Math.random() * TAU, r = rand(2.5, 13);
+      const x = P.pos.x + Math.cos(a) * r, z = P.pos.z + Math.sin(a) * r;
+      const y = Math.max(P.pos.y, nz.hazY) + rand(-0.4, 5.5);
+      const th = nz.theme;
+      if (th === 'volcano') spawnP(x, y, z, rand(-0.4, 0.4), rand(1.2, 3.0), rand(-0.4, 0.4), rand(1.0, 2.2), rand(0.5, 1.0), col, -0.3, 0.4, 0.85);
+      else if (th === 'frost') spawnP(x, y + 2, z, rand(-0.8, 0.8), rand(-2.2, -1.0), rand(-0.8, 0.8), rand(1.4, 2.6), rand(0.45, 0.95), col, 0.2, 0.2, 0.9);
+      else if (th === 'desert') spawnP(x - 3, y - 1, z, rand(4.5, 7.0), rand(-0.2, 0.5), rand(-0.8, 0.8), rand(0.8, 1.4), rand(0.5, 1.1), col, 0, 0.1, 0.55);
+      else if (th === 'coral') spawnP(x, y - 1.5, z, rand(-0.2, 0.2), rand(1.0, 2.4), rand(-0.2, 0.2), rand(1.2, 2.4), rand(0.5, 1.0), col, -0.1, 0.3, 0.8);
+      else if (th === 'mushroom') spawnP(x, y, z, rand(-0.5, 0.5), rand(0.05, 0.5), rand(-0.5, 0.5), rand(2.0, 3.6), rand(0.5, 1.0), col, 0, 0.3, 0.8);
+      else if (th === 'sky') spawnP(x, y, z, rand(-3.4, 3.4), rand(0.1, 0.9), rand(-1.2, 1.2), rand(0.9, 1.7), rand(0.5, 1.1), col, 0, 0.2, 0.6);
+      else if (th === 'clock') spawnP(x, y, z, rand(-0.3, 0.3), rand(0.6, 1.8), rand(-0.3, 0.3), rand(1.0, 2.0), rand(0.5, 1.0), col, 0, 0.3, 0.8);
+      else spawnP(x, y, z, rand(-0.4, 0.4), rand(0.3, 1.2), rand(-0.4, 0.4), rand(1.6, 3.0), rand(0.5, 1.0), col, 0, 0.25, 0.8);
+    }
+  }
+}
+
+(function buildV14() {
+  const V = V14;
+  const TAU2 = Math.PI * 2;
+  /* ---------- 테마 ---------- */
+  const TH = {
+    ruins:    { top: 0xdcd4be, tex: 'stone', rim: 0xffe08a, side: 0x8a8068, glow: 0xbfe8ff, haz: 0x5a45c8, hazOp: 0.34, hazAdd: true, amb: [0xbfe8ff, 0xc9b0ff, 0xffe9a8] },
+    frost:    { top: 0xd8ecfa, tex: 'ice', rim: 0x9fe0ff, side: 0x7f9ec0, glow: 0x8fe0ff, haz: 0xbfe6ff, hazOp: 0.5, hazAdd: true, amb: [0xffffff, 0xcfe8ff, 0xbfe6ff] },
+    volcano:  { top: 0x493f50, tex: 'basalt', rim: 0xff8a3c, side: 0x241c28, glow: 0xff9a3c, haz: 0xff5a1e, hazOp: 0.92, hazAdd: false, amb: [0xffb04a, 0xff7a2a, 0x8a8080] },
+    sky:      { top: 0xe6ecfb, tex: 'marble', rim: 0xffe08a, side: 0xaebede, glow: 0xffe08a, haz: 0xcfe8ff, hazOp: 0.5, hazAdd: true, amb: [0xffffff, 0xdff2ff, 0xffe9b0] },
+    coral:    { top: 0x6fd8c8, tex: 'moss', rim: 0x3fe0d8, side: 0x2f7f88, glow: 0x6fffe0, haz: 0x1fa8c8, hazOp: 0.6, hazAdd: true, amb: [0xbffcf6, 0x8fffe0, 0xffffff] },
+    desert:   { top: 0xf0d9a2, tex: 'sand', rim: 0xffc24a, side: 0xb98f52, glow: 0xffd27a, haz: 0xe0a83a, hazOp: 0.82, hazAdd: false, amb: [0xffe3a0, 0xfff0c8, 0xe8c070] },
+    mushroom: { top: 0xb79bff, tex: 'bark', rim: 0x8fffe0, side: 0x4a3a7e, glow: 0xc59bff, haz: 0x6a4fc8, hazOp: 0.42, hazAdd: true, amb: [0xc59bff, 0x8fffe0, 0xfff0b0] },
+    clock:    { top: 0xc9a25e, tex: 'brass', rim: 0xffc860, side: 0x6e5326, glow: 0xffc860, haz: 0x3a352c, hazOp: 0.72, hazAdd: false, amb: [0xffc860, 0xd8d2cc, 0xffe9a8] }
+  };
+  V.theme = TH;
+  /* ---------- 탐험 일지 기록 ---------- */
+  V.vistaLore = {
+    ruins: { title: '수정 협곡 전망대', sub: 'Vista', text: '무너진 석교를 건너온 언덕 너머로 수정 협곡의 푸른 빛이 한눈에 들어온다. 협곡 안쪽에는 아직 아무도 읽지 않은 비석이 서 있다.' },
+    frost: { title: '서리봉의 빙벽 능선', sub: 'Vista', text: '발밑으로 설산 패스가 구비구비 이어지고, 그 끝에 서리봉 성소의 푸른 불빛이 아른거린다. 거신의 숨결처럼 차가운 바람이 능선을 스친다.' },
+    volcano: { title: '흑요석 협곡 전망대', sub: 'Vista', text: '용암강이 검은 대지를 가르며 흐른다. 그 너머 칼데라의 성소에서 잿빛 왕관이 붉게 타오르는 것이 보인다.' },
+    sky: { title: '구름 고원 전망대', sub: 'Vista', text: '구름 바다 위로 부유 신전의 대리석 섬들이 떠 있다. 상승 기류가 하늘로 이어지는 길을 숨 쉬듯 흔들고 있다.' },
+    coral: { title: '산호 아치 전망대', sub: 'Vista', text: '물거품 너머로 거대한 산호 아치와 가라앉은 신전의 지붕이 보인다. 해파리들의 푸른 빛이 해구를 따라 흐른다.' },
+    desert: { title: '사막 오벨리스크 전망대', sub: 'Vista', text: '황금 모래 언덕 사이로 피라미드의 그림자가 길게 드리워져 있다. 오아시스의 야자수가 먼 곳에서 손짓한다.' },
+    mushroom: { title: '환상숲 캐노피 전망대', sub: 'Vista', text: '발광 버섯 캐노피가 밤하늘처럼 빛난다. 포자 연무 아래로 고목 제단으로 향하는 길이 은은하게 보인다.' },
+    clock: { title: '시계탑 태엽 전망대', sub: 'Vista', text: '거대 톱니들이 천천히 맞물려 돌고, 시계추가 규칙적인 소리를 낸다. 시계탑 꼭대기의 종은 아직 멈춰 있다.' }
+  };
+  V.lore = {
+    c_ruins: { title: '무너진 석상의 일지', text: '"석교가 무너진 날, 바람이 발판을 대신 만들어 주었다. 우리는 그 바람을 따라 협곡까지 걸어갔다."' },
+    c_frost: { title: '얼어붙은 순례자의 메모', text: '"빙판이 움직여도 두려워 말라. 발을 멈추지 않으면 바람이 다음 발판을 데려다준다."' },
+    c_volcano: { title: '대장장이의 재', text: '"현무암 발판은 숨을 쉰다. 가라앉는 순간을 세고, 떠오를 때 건너라."' },
+    c_sky: { title: '천공 기사의 서신', text: '"바람 링에 몸을 맡기면 구름 위까지 이끌어 준다. 하늘은 걷는 자의 것이 아니라 떠오르는 자의 것이다."' },
+    c_coral: { title: '해구의 노래', text: '"연잎 위에 서면 물결이 리듬을 가르쳐 준다. 파도가 멎는 박자에 맞춰 뛰어라."' },
+    c_desert: { title: '오벨리스크의 명문', text: '"태양이 가장 높을 때 모래가 길을 삼킨다. 단차를 오르는 자만이 피라미드의 그림자에 닿으리라."' },
+    c_mushroom: { title: '약초꾼의 포자 일지', text: '"거대 버섯 갓은 밟으면 되튀어 오른다. 탄성은 곧 숲의 숨결이다."' },
+    c_clock: { title: '기공사의 설계도', text: '"톱니 발판은 시계의 심장 박동을 닮았다. 회전이 멎기 직전에 뛰어올라야 한다."' },
+    p_frost: { title: '서리 봉인의 열쇠 조각', text: '"세 개의 룬 압력판이 함께 빛날 때 얼음 다리가 숨소리를 내며 나타난다."' },
+    p_coral: { title: '산호 봉인의 열쇠 조각', text: '"조수처럼 밀려오는 세 개의 룬을 밟아야 물 위의 다리가 드러난다."' },
+    p_desert: { title: '태양 봉인의 열쇠 조각', text: '"모래 아래 세 룬이 깨어나면 지름길 다리가 모래를 밀어낸다."' },
+    p_clock: { title: '태엽 봉인의 열쇠 조각', text: '"세 톱니 룬이 맞물려 돌면 다리가 째깍거리며 뻗어 나온다."' }
+  };
+  V.challengeMeta = {
+    frost: { title: '서리 패스 룬 링 질주', text: '제한 시간 안에 빛나는 룬 링을 연속으로 통과했다. 바람의 결정 +10.' },
+    volcano: { title: '용암 위 룬 링 타이밍', text: '가라앉고 떠오르는 현무암 발판 위 룬 링을 모두 통과했다. 바람의 결정 +10.' },
+    sky: { title: '천공 룬 링 활공', text: '구름 고원의 룬 링을 연달아 통과했다. 바람의 결정 +10.' },
+    clock: { title: '태엽 룬 링 회전', text: '회전하는 톱니 발판 위 룬 링을 모두 통과했다. 바람의 결정 +10.' }
+  };
+
+  /* ---------- 재질 ---------- */
+  const M = {};
+  function texMat(theme, th) { const k = 'top_' + theme; if (!M[k]) M[k] = toonTexMat(th.top, th.tex, 1.2); return M[k]; }
+  function sideMat(theme, th) { const k = 'side_' + theme; if (!M[k]) M[k] = toonMat(th.side); return M[k]; }
+  function rimMat(theme, th) { const k = 'rim_' + theme; if (!M[k]) M[k] = toonMat(th.rim, { emissive: th.rim, emissiveIntensity: 0.45 }); return M[k]; }
+
+  /* ---------- 배치 헬퍼 ---------- */
+  function areaClear(x, z, r, y) {
+    for (let i = 0; i < colliders.length; i++) {
+      const c = colliders[i]; if (c.off) continue;
+      if (c.yMax !== undefined && y - 0.3 > c.yMax) continue;
+      if (c.yMin !== undefined && y + 2.6 < c.yMin) continue;
+      const rr = c.box ? Math.hypot(c.hw, c.hd) : c.r;
+      if (Math.hypot(x - c.x, z - c.z) < r + rr + 0.55) return false;
+    }
+    /* 바람 상승기류 기둥 안에는 발판을 놓지 않는다 (올라탄 채 떠 있게 됨) */
+    for (let i = 0; i < UPDRAFTS.length; i++) {
+      const u = UPDRAFTS[i];
+      if (Math.hypot(x - u.x, z - u.z) < u.r + r + 0.15) return false;
+    }
+    return true;
+  }
+  function platClear(x, z, r, y, skip) {
+    for (let i = 0; i < V14_PLATS.length; i++) {
+      const q = V14_PLATS[i];
+      if (q === skip) continue;
+      if (Math.abs(q.y - y) > 2.2) continue;                        /* 위아래로 2.2 이상 떨어지면 지나갈 수 있다 */
+      if (Math.hypot(x - q.x, z - q.z) < r + q.r - 0.25) return false;
+    }
+    return true;
+  }
+  function placeOk(x, z, r, y, skip) { return areaClear(x, z, r, y) && platClear(x, z, r, y, skip); }
+
+  /* ---------- 발판 메시 ---------- */
+  function makePlatMesh(zone, th, r, kind) {
+    const g = new THREE.Group();
+    const tm = texMat(zone.theme, th), sm = sideMat(zone.theme, th), rm = rimMat(zone.theme, th);
+    const addGlow = function (rr, yy, op) {
+      const gm = basicMat(th.glow, { transparent: true, opacity: op, blending: THREE.AdditiveBlending, depthWrite: false, fog: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 });
+      const ring = new THREE.Mesh(new THREE.RingGeometry(rr * 0.52, rr * 0.68, 26), gm); ring.rotation.x = -Math.PI / 2; ring.position.y = yy; g.add(ring);
+      return ring;
+    };
+    if (kind === 'bounce') {
+      const stem = new THREE.Mesh(new THREE.CylinderGeometry(r * 0.24, r * 0.36, 1.6, 10), sm); stem.position.y = -0.95; stem.castShadow = true; g.add(stem);
+      const cap = new THREE.Mesh(new THREE.SphereGeometry(r, 20, 10, 0, TAU2, 0, Math.PI * 0.5), tm);
+      cap.scale.set(1, 0.26, 1); cap.position.y = -r * 0.26 + 0.03; cap.castShadow = true; cap.receiveShadow = true; g.add(cap);
+      const rim = new THREE.Mesh(new THREE.TorusGeometry(r - 0.07, 0.1, 6, 26), rm); rim.rotation.x = Math.PI / 2; rim.position.y = -r * 0.26 + 0.04; g.add(rim);
+      for (let i = 0; i < 5; i++) { const a = i / 5 * TAU2 + 0.4; const sp = new THREE.Mesh(new THREE.SphereGeometry(r * 0.12, 8, 6), basicMat(0xfff0c0, { fog: false })); sp.scale.y = 0.35; sp.position.set(Math.cos(a) * r * 0.55, -r * 0.26 + 0.14, Math.sin(a) * r * 0.55); g.add(sp); }
+      addGlow(r, -0.01, 0.5);
+    } else {
+      const top = new THREE.Mesh(new THREE.CylinderGeometry(r, r * 0.9, 0.32, 26), tm); top.position.y = -0.16; top.castShadow = true; top.receiveShadow = true; g.add(top);
+      const rim = new THREE.Mesh(new THREE.TorusGeometry(r - 0.05, 0.09, 6, 28), rm); rim.rotation.x = Math.PI / 2; rim.position.y = -0.04; g.add(rim);
+      const depth = kind === 'gear' ? 0.9 : 1.5;
+      const under = new THREE.Mesh(new THREE.ConeGeometry(r * 0.8, depth + r * 0.35, kind === 'gear' ? 12 : 10), sm); under.rotation.x = Math.PI; under.position.y = -0.32 - (depth + r * 0.35) * 0.5; under.castShadow = true; g.add(under);
+      addGlow(r, 0.012, 0.34);
+      if (kind === 'gear') {
+        for (let i = 0; i < 8; i++) { const a = i / 8 * TAU2; const th2 = new THREE.Mesh(new THREE.BoxGeometry(r * 0.26, 0.3, r * 0.3), rm); th2.position.set(Math.cos(a) * (r - 0.02), -0.16, Math.sin(a) * (r - 0.02)); th2.rotation.y = -a; g.add(th2); }
+        const hub = new THREE.Mesh(new THREE.CylinderGeometry(r * 0.22, r * 0.22, 0.36, 10), rm); hub.position.y = -0.14; g.add(hub);
+      }
+      if (kind === 'launch') {
+        const cone = new THREE.Mesh(new THREE.ConeGeometry(r * 0.55, 1.6, 12, 1, true), basicMat(th.glow, { transparent: true, opacity: 0.42, blending: THREE.AdditiveBlending, depthWrite: false, fog: false, side: THREE.DoubleSide })); cone.position.y = 0.85; g.add(cone);
+        const ring2 = new THREE.Mesh(new THREE.TorusGeometry(r * 0.7, 0.08, 6, 24), basicMat(0xffffff, { transparent: true, opacity: 0.8, blending: THREE.AdditiveBlending, depthWrite: false, fog: false })); ring2.rotation.x = Math.PI / 2; ring2.position.y = 0.1; g.add(ring2);
+      }
+    }
+    return g;
+  }
+
+  /* ---------- 상자 메시 ---------- */
+  function makeChestMesh(theme, glow) {
+    const g = new THREE.Group();
+    const bodyC = { ruins: 0xd9c690, frost: 0x8fb4d4, volcano: 0x3a2f3c, sky: 0xd8c690, coral: 0x3fa8a0, desert: 0xd9b06a, mushroom: 0x6b4fa8, clock: 0xa8843c }[theme] || 0xb8804a;
+    const lidC = { ruins: 0xb09a5a, frost: 0x6288ad, volcano: 0x241c28, sky: 0xaebede, coral: 0x2f7f88, desert: 0xb98f52, mushroom: 0x4a3480, clock: 0x6e5326 }[theme] || 0x86582e;
+    const goldM = toonTexMat(0xffd05a, 'brass', 1, { emissive: 0x6b4308, emissiveIntensity: 0.3 });
+    const base = new THREE.Mesh(new THREE.BoxGeometry(0.78, 0.42, 0.56), toonMat(bodyC)); base.position.y = 0.21; base.castShadow = true; g.add(base);
+    const lid = new THREE.Group();
+    const lidM = new THREE.Mesh(new THREE.BoxGeometry(0.82, 0.2, 0.6), toonMat(lidC)); lidM.position.set(0, 0.1, 0); lid.add(lidM);
+    lid.position.set(0, 0.42, -0.28); g.add(lid);
+    const band = new THREE.Mesh(new THREE.BoxGeometry(0.84, 0.08, 0.62), goldM); band.position.y = 0.4; g.add(band);
+    const lock = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.18, 0.08), goldM); lock.position.set(0, 0.44, 0.31); g.add(lock);
+    const gl = glowSprite(glow || 0xffe08a, 2.0, 0.4); gl.position.y = 0.6; g.add(gl);
+    return { group: g, lid: lid, glow: gl };
+  }
+
+  /* ---------- 개별 존 정의 ---------- */
+  const ZDEF = [
+    { id: 'ruins', name: '유적 · 수정 협곡 길', ox: -34, oz: -22, ux: 0.0408, uz: 0.9992, D0: 0, D1: 49.2, rEnd: 3.0,
+      lat: [0.0, 0.4, -0.4, -1.0, -1.6, -2.6, -3.2, -2.2, -1.0], steps: [0, 0.7, 0.5, 0.2, -0.4, 0.7, 0.4, -0.3, -0.2],
+      kinds: ['static', 'static', 'moveH', 'static', 'static', 'moveH', 'static', 'static', 'static'],
+      vistaType: 'launch', vistaFrom: 7, vistaSide: 1, chestFrom: 4, chestSide: -1,
+      bonfire: false, challenge: false, puzzle: false, landmark: 'statue', landD: 22, landL: -10.5, ambR: 95 },
+    { id: 'frost', name: '서리봉 설산 패스', D0: 61, D1: 35,
+      lat: [2.6, 0.4, -2.4, -3.8, -0.4, 2.6, 3.8, 1.4, -0.8], steps: [0, 0.8, 0.6, 0.1, -0.6, 0.8, 0.5, -0.2, -0.6],
+      kinds: ['static', 'static', 'moveH', 'static', 'moveV', 'static', 'moveH', 'static', 'static'],
+      vistaType: 'steps', vistaFrom: 2, vistaSide: 1, chestFrom: 5, chestSide: -1,
+      bonfire: true, challenge: true, puzzle: true, landmark: 'frozenArch', landD: 46, landL: 15.5, ambR: 96 },
+    { id: 'volcano', name: '잿빛 화산 패스', D0: 61, D1: 35,
+      lat: [3.0, 5.0, 2.0, -0.5, 1.0, 3.8, 6.0, 3.4, -2.0], steps: [0, 0.8, 0.5, 0.1, 0.7, 0.6, 0.3, -0.3, -0.5],
+      kinds: ['static', 'moveV', 'static', 'moveV', 'static', 'moveV', 'static', 'static', 'static'],
+      vistaType: 'steps', vistaFrom: 4, vistaSide: 1, chestFrom: 6, chestSide: 1,
+      bonfire: true, challenge: true, puzzle: false, landmark: 'volcanoHorns', landD: 44, landL: -8.0, ambR: 96, holesNear: 'volcano' },
+    { id: 'sky', name: '천공 고원 길', D0: 61, D1: 35,
+      lat: [3.4, 1.0, -2.6, -4.2, -0.6, 2.8, 4.4, 1.8, -0.8], steps: [0, 0.8, 0.6, 0.2, -0.5, 0.8, 0.5, -0.2, -0.6],
+      kinds: ['static', 'moveV', 'static', 'static', 'moveH', 'static', 'static', 'static', 'static'],
+      vistaType: 'updraft', vistaFrom: 5, vistaSide: 1, chestFrom: 6, chestSide: -1,
+      bonfire: false, challenge: true, puzzle: false, landmark: 'windmill', landD: 46, landL: -15.0, ambR: 100, holesNear: 'sky' },
+    { id: 'coral', name: '심연 산호 해구 길', D0: 61, D1: 35,
+      lat: [-3.6, -1.0, 2.0, 4.0, 1.0, -2.0, -4.0, -1.4, 1.6], steps: [0, 0.8, 0.6, 0.2, -0.4, 0.7, 0.6, -0.2, -0.5],
+      kinds: ['static', 'bob', 'static', 'moveH', 'static', 'bob', 'moveH', 'static', 'static'],
+      vistaType: 'steps', vistaFrom: 2, vistaSide: -1, chestFrom: 5, chestSide: 1,
+      bonfire: true, challenge: false, puzzle: true, landmark: 'coralArch', landD: 47, landL: 15.0, ambR: 98 },
+    { id: 'desert', name: '황금 사막 길', D0: 61, D1: 36.5,
+      lat: [3.8, 1.6, -0.8, -3.0, 0.0, 3.0, 4.2, 1.4, -1.0], steps: [0, 0.8, 0.6, 0.2, -0.5, 0.8, 0.6, -0.2, -0.5],
+      kinds: ['static', 'static', 'moveH', 'static', 'static', 'moveV', 'static', 'static', 'static'],
+      vistaType: 'steps', vistaFrom: 3, vistaSide: -1, chestFrom: 6, chestSide: 1,
+      bonfire: true, challenge: false, puzzle: true, landmark: 'obelisk', landD: 46, landL: 15.0, ambR: 98 },
+    { id: 'mushroom', name: '형광 버섯 환상숲 길', D0: 61, D1: 35,
+      lat: [-3.4, -1.0, 1.6, 3.6, 0.6, -2.4, -4.2, -1.6, 1.2], steps: [0, 0.8, 0.6, 0.2, -0.4, 0.7, 0.5, -0.2, -0.5],
+      kinds: ['static', 'bounce', 'static', 'bounce', 'moveH', 'static', 'bounce', 'static', 'static'],
+      vistaType: 'steps', vistaFrom: 2, vistaSide: -1, chestFrom: 7, chestSide: 1,
+      bonfire: true, challenge: false, puzzle: false, landmark: 'giantMushroom', landD: 46, landL: -15.0, ambR: 98 },
+    { id: 'clock', name: '고대 시계탑 유적 길', D0: 61, D1: 35,
+      lat: [2.8, 0.6, -2.2, -3.8, -0.8, 2.4, 3.6, 1.2, -0.6], steps: [0, 0.8, 0.6, 0.2, -0.5, 0.8, 0.5, -0.2, -0.5],
+      kinds: ['static', 'static', 'gear', 'static', 'gear', 'static', 'moveV', 'static', 'static'],
+      vistaType: 'steps', vistaFrom: 5, vistaSide: -1, chestFrom: 3, chestSide: 1,
+      bonfire: false, challenge: true, puzzle: true, landmark: 'clockGear', landD: 46, landL: -15.0, ambR: 98 }
+  ];
+  const SPRING_PT = { volcano: [367.4, 158.4], sky: [-377.4, 178.4] };
+
+  for (let zi = 0; zi < ZDEF.length; zi++) {
+    const zd = ZDEF[zi];
+    const d = zd.id !== 'ruins' ? DUNGEON_DEFS.filter(function (q) { return q.id === zd.id; })[0] : null;
+    const ox = d ? d.cx : zd.ox, oz = d ? d.cz : zd.oz, ux = d ? d.dx : zd.ux, uz = d ? d.dz : zd.uz;
+    const lx = -uz, lz = ux;
+    const th = TH[zd.id];
+    const zone = { id: zd.id, name: zd.name, theme: zd.id, ox: ox, oz: oz, ux: ux, uz: uz, lx: lx, lz: lz, D0: zd.D0, D1: zd.D1,
+      plats: [], lastSafe: null, startSafe: null, holes: [], hazD0: 0, hazD1: 0, hazL0: 0, hazHW: 8, hazY: 0, failY: 0, respawnFlash: 0,
+      ambCols: th.amb, ambR: zd.ambR || 90 };
+    zone.ax = ox + ux * ((zd.D0 + zd.D1) / 2); zone.az = oz + uz * ((zd.D0 + zd.D1) / 2);
+    V.zones.push(zone);
+    const P2 = function (D, L) { return [ox + ux * D + lx * L, oz + uz * D + lz * L]; };
+    if (zd.holesNear && SPRING_PT[zd.holesNear]) zone.holes.push(SPRING_PT[zd.holesNear]);
+
+    const n = zd.lat.length;
+    const Ds = []; for (let i = 0; i < n; i++) Ds.push(zd.D0 + (zd.D1 - zd.D0) * i / (n - 1));
+    const hazD0 = Math.min(Ds[1], Ds[n - 2]) - 1.6, hazD1 = Math.max(Ds[1], Ds[n - 2]) + 1.6;
+    let latMin = 99, latMax = -99; for (let i = 0; i < n; i++) { if (zd.lat[i] < latMin) latMin = zd.lat[i]; if (zd.lat[i] > latMax) latMax = zd.lat[i]; }
+    zone.hazD0 = hazD0; zone.hazD1 = hazD1; zone.hazL0 = (latMin + latMax) / 2; zone.hazHW = (latMax - latMin) / 2 + 4.2;
+    /* 위험 지대 표면 높이: 발판 레인(계획 좌표 ±2.5)의 지형 최고점 + 0.14 */
+    let hmax = -1e9;
+    for (let D = hazD0; D <= hazD1 + 0.001; D += 2.2) {
+      const f = clamp((D - zd.D0) / (zd.D1 - zd.D0), 0, 1) * (n - 1); const i0 = Math.min(n - 2, Math.floor(f)); const w = f - i0;
+      const lat = zd.lat[i0] * (1 - w) + zd.lat[i0 + 1] * w;
+      for (let dl = -2.5; dl <= 2.5; dl += 1.25) { const q = P2(D, lat + dl); const g = floorY(q[0], q[1]); if (g > hmax) hmax = g; }
+    }
+    const hzY = hmax + 0.14; zone.hazY = hzY; zone.failY = hzY + 0.42;
+
+    /* 높이 계획: 기본 점프(상승 여유 2.34)만으로 100% 통과 가능한 치수 */
+    const wob = function (kind) { return kind === 'moveV' ? 0.55 : kind === 'bob' ? 0.24 : 0; };
+    const minClear = [], Y = [];
+    for (let i = 0; i < n; i++) {
+      const q = P2(Ds[i], zd.lat[i]); const g = floorY(q[0], q[1]);
+      const mid = i > 0 && i < n - 1;
+      minClear.push(mid ? Math.max(g + 1.25, hzY + 1.05) : g + 1.12);
+    }
+    const maxUp = []; for (let i = 1; i < n; i++) maxUp.push(Math.max(0.32, 1.34 - wob(zd.kinds[i]) - wob(zd.kinds[i - 1])));
+    for (let i = n - 2; i >= 0; i--) minClear[i] = Math.max(minClear[i], minClear[i + 1] - maxUp[i]);
+    Y[0] = minClear[0];
+    for (let i = 1; i < n; i++) Y[i] = Math.max(minClear[i], Math.min(Y[i - 1] + Math.min(zd.steps[i], maxUp[i - 1]), Y[i - 1] + maxUp[i - 1]));
+
+    /* 발판 배치 (충돌체 회피 + 도달 가능 거리) */
+    const route = [];
+    const offs = [];
+    for (let dd = -3.0; dd <= 3.01; dd += 0.6) for (let dl = -5.6; dl <= 5.61; dl += 0.8) offs.push([+dd.toFixed(2), +dl.toFixed(2)]);
+    offs.sort(function (a, b) { return (Math.abs(a[1]) * 1.0 + Math.abs(a[0]) * 0.7) - (Math.abs(b[1]) * 1.0 + Math.abs(b[0]) * 0.7); });
+    for (let i = 0; i < n; i++) {
+      const kind = zd.kinds[i];
+      const r = (i === 0 || i === n - 1) ? (zd.rEnd || 2.35) : (kind === 'bounce' || kind === 'launch' ? 1.95 : 2.05);
+      let pick = null, bestScore = 1e9;
+      for (let pass = 0; pass < 2 && !pick; pass++) {
+        const gapMax = pass === 0 ? 2.9 : 3.6;
+        bestScore = 1e9;
+        for (let k = 0; k < offs.length; k++) {
+          const Df = Ds[i] + offs[k][0], Lf = zd.lat[i] + offs[k][1];
+          const q = P2(Df, Lf); const g = floorY(q[0], q[1]);
+          if (Y[i] < g + 0.92) continue;
+          if (!areaClear(q[0], q[1], r + 0.2, Y[i])) continue;
+          let dist = 0; const prev = route[i - 1];
+          if (i > 0) {
+            dist = Math.hypot(q[0] - prev.x, q[1] - prev.z);
+            const maxD = prev.r + r + gapMax;
+            if (dist > maxD || dist < prev.r + r - 0.75) continue;
+            const dy = Y[i] - Y[i - 1] + wob(zd.kinds[i]) + wob(zd.kinds[i - 1]);
+            const reach = v14JumpReach(Math.max(0, dy));
+            if (reach > 0 && dist - prev.r - r > reach - 0.7) continue;
+          }
+          const sc = Math.abs(offs[k][1]) * 1.0 + Math.abs(offs[k][0]) * 0.7 + (i > 0 ? Math.max(0, dist - 4.3) * 1.2 : 0);
+          if (sc < bestScore) { bestScore = sc; pick = { x: q[0], z: q[1], D: Df, L: Lf }; }
+        }
+      }
+      if (!pick) { const q = P2(Ds[i], zd.lat[i]); pick = { x: q[0], z: q[1], D: Ds[i], L: zd.lat[i] }; zone.fallback = (zone.fallback || 0) + 1; (zone.fallbackAt = zone.fallbackAt || []).push(i); }
+      let move = null; const ph = i * 1.37 + 0.4;
+      if (kind === 'moveV') move = { type: 'v', amp: 0.55, spd: TAU2 / 4.6 };
+      else if (kind === 'bob') move = { type: 'v', amp: 0.24, spd: TAU2 / 3.6 };
+      else if (kind === 'moveH') move = { type: 'h', amp: 1.5, spd: TAU2 / 5.6 };
+      else if (kind === 'gear') move = { type: 'circle', amp: 1.1, spd: TAU2 / 7.6 };
+      const pl = { zone: zone, idx: i, x: pick.x, z: pick.z, y: Y[i], r: r, kind: kind, active: true, hidden: false,
+        baseX: pick.x, baseZ: pick.z, baseY: Y[i], dx: 0, dy: 0, dz: 0, ph: ph, move: move, isStatic: !move,
+        bounce: kind === 'bounce' ? 11.4 : 0, launch: kind === 'launch' ? 16.4 : 0, squash: 0,
+        checkpoint: (i === 0 || i === n - 1 || i === 3 || i === 6), _D: pick.D, _L: pick.L };
+      const gm = makePlatMesh(zone, th, r, kind);
+      gm.position.set(pl.x, pl.y, pl.z); parentForPoint(pl.x, pl.z).add(gm); pl.group = gm;
+      V14_PLATS.push(pl); zone.plats.push(pl); route.push(pl);
+      if (move) V.movers.push(pl);
+      if (i === 0) zone.startSafe = { x: pl.x, y: pl.y, z: pl.z };
+    }
+    zone.route = route;
+
+    /* ---------- 위험 지대 시각(용암·물·안개) ---------- */
+    (function () {
+      const len = hazD1 - hazD0 + 1.0, wid = zone.hazHW * 2;
+      const geo = new THREE.PlaneGeometry(len, wid); geo.rotateX(-Math.PI / 2);
+      const mat = new THREE.MeshBasicMaterial({ color: th.haz, transparent: true, opacity: th.hazOp, depthWrite: false, fog: true, blending: th.hazAdd ? THREE.AdditiveBlending : THREE.NormalBlending, side: THREE.DoubleSide });
+      const mesh = new THREE.Mesh(geo, mat);
+      const cD = (hazD0 + hazD1) / 2, cL = zone.hazL0;
+      const cc = P2(cD, cL);
+      mesh.position.set(cc[0], hzY, cc[1]);
+      mesh.rotation.y = Math.atan2(-uz, ux);
+      mesh.renderOrder = 2;
+      parentForPoint(cc[0], cc[1]).add(mesh);
+      zone.hazMesh = mesh;
+      animators.push(function (t) { mat.opacity = th.hazOp * (0.86 + 0.14 * Math.sin(t * 1.7 + zi)); });
+      const edgeMat = basicMat(th.glow, { transparent: true, opacity: 0.5, blending: THREE.AdditiveBlending, depthWrite: false, fog: false });
+      for (let s = -1; s <= 1; s += 2) {
+        const e = new THREE.Mesh(new THREE.BoxGeometry(len, 0.1, 0.22), edgeMat);
+        const ee = P2(cD, zone.hazL0 + s * zone.hazHW);
+        e.position.set(ee[0], hzY + 0.05, ee[1]); e.rotation.y = Math.atan2(-uz, ux); parentForPoint(ee[0], ee[1]).add(e);
+      }
+    })();
+
+    /* ---------- 사이드 갈래 헬퍼 ---------- */
+    function addPlatObj(spec) {
+      const pl = { zone: zone, idx: zone.plats.length, x: spec.x, z: spec.z, y: spec.y, r: spec.r, kind: spec.kind || 'static',
+        active: spec.active !== false, hidden: !!spec.hidden,
+        baseX: spec.x, baseZ: spec.z, baseY: spec.y, dx: 0, dy: 0, dz: 0, ph: spec.ph || 0.7, move: null, isStatic: true,
+        bounce: spec.kind === 'bounce' ? 11.4 : 0, launch: spec.kind === 'launch' ? 16.4 : 0, squash: 0, checkpoint: false,
+        _D: spec.D, _L: spec.L, side: true, puzzlePlank: spec.puzzlePlank, linkFrom: spec.linkFrom };
+      const gm = makePlatMesh(zone, th, pl.r, pl.kind);
+      gm.position.set(pl.x, pl.y, pl.z); if (pl.hidden) gm.visible = false;
+      parentForPoint(pl.x, pl.z).add(gm); pl.group = gm;
+      V14_PLATS.push(pl); zone.plats.push(pl);
+      return pl;
+    }
+    function addSideFrom(from, dD, dL, dy, r, opts) {
+      opts = opts || {};
+      let best = null, bestScore = 1e9;
+      const y = from.baseY + dy;
+      for (let ad = -3.2; ad <= 3.21; ad += 0.8) {
+        for (let al = -6.4; al <= 6.41; al += 0.8) {
+          const Df = from._D + dD + ad, Lf = from._L + dL + al;
+          const q = P2(Df, Lf); const g = floorY(q[0], q[1]);
+          if (y < g + 0.92) continue;
+          if (!placeOk(q[0], q[1], r + 0.18, y, opts.kind === 'launch' ? from : null)) continue;
+          const dist = Math.hypot(q[0] - from.baseX, q[1] - from.baseZ);
+          if (dist > from.r + r + 2.6) continue;
+          if (dist < from.r + r - (opts.kind === 'launch' ? 0.5 : 0.12)) continue;
+          const sc = Math.abs(ad) * 1.6 + Math.abs(al) * 1.0 + Math.max(0, dist - (from.r + r + 1.9)) * 2;
+          if (sc < bestScore) { bestScore = sc; best = { x: q[0], z: q[1], D: Df, L: Lf }; }
+        }
+      }
+      if (!best) return null;
+      return addPlatObj({ x: best.x, z: best.z, y: y, r: r, kind: opts.kind, active: opts.active, hidden: opts.hidden, D: best.D, L: best.L, ph: opts.ph, linkFrom: opts.noLink ? undefined : from.idx });
+    }
+    function placeFree(D, L, y, r, opts) {
+      opts = opts || {};
+      let best = null, bestScore = 1e9;
+      for (let ad = -4.0; ad <= 4.01; ad += 0.8) {
+        for (let al = -7.2; al <= 7.21; al += 0.8) {
+          const Df = D + ad, Lf = L + al;
+          const q = P2(Df, Lf); const g = floorY(q[0], q[1]);
+          const y2 = y === 'auto' ? Math.max(g + 1.25, hzY + 1.05) : y;
+          if (y2 < g + 0.92) continue;
+          if (!placeOk(q[0], q[1], r + 0.18, y2)) continue;
+          const sc = Math.abs(ad) + Math.abs(al);
+          if (sc < bestScore) { bestScore = sc; best = { x: q[0], z: q[1], D: Df, L: Lf }; }
+        }
+      }
+      if (!best) return null;
+      return addPlatObj({ x: best.x, z: best.z, y: (y === 'auto' ? Math.max(floorY(best.x, best.z) + 1.25, hzY + 1.05) : y), r: r, kind: opts.kind, active: opts.active, hidden: opts.hidden, D: best.D, L: best.L, ph: opts.ph, linkFrom: opts.linkFrom });
+    }
+
+    /* --- 전망대 --- */
+    let vistaPlat = null;
+    const vFrom = route[Math.min(n - 1, zd.vistaFrom)];
+    if (zd.vistaType === 'steps') {
+      const st = addSideFrom(vFrom, 0.4, zd.vistaSide * 4.1, 1.0, 1.65, {});
+      if (st) vistaPlat = addSideFrom(st, 0.4, zd.vistaSide * 5.0, 1.0, 2.7, {});
+    } else if (zd.vistaType === 'launch') {
+      const pad = addSideFrom(vFrom, -0.6, zd.vistaSide * 3.4, -0.25, 1.6, { kind: 'launch' });
+      if (pad) vistaPlat = placeFree(pad._D + 1.6, pad._L + zd.vistaSide * 4.3, pad.baseY + 4.35, 2.75, { linkFrom: pad.idx });
+    } else if (zd.vistaType === 'updraft') {
+      const deckY = vFrom.baseY + 3.3;
+      vistaPlat = placeFree(vFrom._D + 0.6, vFrom._L + zd.vistaSide * 9.6, deckY, 2.75, {});
+      if (vistaPlat) {
+        const rd = Math.hypot(vistaPlat.x - vFrom.baseX, vistaPlat.z - vFrom.baseZ) || 1;
+        const uxr = (vistaPlat.x - vFrom.baseX) / rd, uzr = (vistaPlat.z - vFrom.baseZ) / rd;
+        const ringOff = Math.max(1.0, rd - vistaPlat.r - 2.05);      /* 바람 링은 발판 가장자리에 닿되 발판 위에 겹치지 않게 */
+        const ringX = vFrom.baseX + uxr * ringOff, ringZ = vFrom.baseZ + uzr * ringOff;
+        const topY = vistaPlat.y + 1.3;
+        UPDRAFTS.push({ x: ringX, z: ringZ, r: 2.1, top: topY });
+        zone.windRing = { x: ringX, z: ringZ, r: 2.1, top: topY, y: vFrom.baseY + 1.0 };
+        const rg = new THREE.Group(); rg.position.set(ringX, vFrom.baseY + 1.05, ringZ);
+        for (let k = 0; k < 3; k++) {
+          const tor = new THREE.Mesh(new THREE.TorusGeometry(1.25 - k * 0.22, 0.1, 6, 22), basicMat(th.glow, { transparent: true, opacity: 0.8 - k * 0.15, blending: THREE.AdditiveBlending, depthWrite: false, fog: false }));
+          tor.rotation.x = Math.PI / 2; tor.position.y = k * 0.75; rg.add(tor);
+        }
+        const gl = glowSprite(th.glow, 3.0, 0.35); gl.position.y = 0.8; rg.add(gl);
+        parentForPoint(ringX, ringZ).add(rg);
+        animators.push(function (t) { rg.children[0].rotation.z = t * 0.8; rg.children[1].rotation.z = -t * 1.1; rg.children[2].rotation.z = t * 1.4; });
+      }
+    }
+    if (vistaPlat) {
+      const vg = new THREE.Group(); vg.position.set(vistaPlat.x, vistaPlat.y, vistaPlat.z);
+      const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.09, 3.2, 6), toonMat(0x8a5e38)); pole.position.set(vistaPlat.r - 0.45, 1.6, 0); vg.add(pole);
+      const flag = new THREE.Mesh(new THREE.ConeGeometry(0.42, 1.05, 4), basicMat(0xffd86b, { fog: false })); flag.rotation.z = -Math.PI / 2; flag.scale.set(0.35, 1, 1); flag.position.set(vistaPlat.r - 0.45 + 0.55, 2.85, 0); vg.add(flag);
+      const rmat = basicMat(0xffe08a, { transparent: true, opacity: 0.6, blending: THREE.AdditiveBlending, depthWrite: false, fog: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -5, polygonOffsetUnits: -5 });
+      const ring = new THREE.Mesh(new THREE.RingGeometry(vistaPlat.r * 0.55, vistaPlat.r * 0.72, 30), rmat); ring.rotation.x = -Math.PI / 2; ring.position.y = 0.02; vg.add(ring);
+      const beam = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.42, 9, 10, 1, true), basicMat(0xffe08a, { transparent: true, opacity: 0.1, blending: THREE.AdditiveBlending, depthWrite: false, fog: false, side: THREE.DoubleSide })); beam.position.y = 4.5; vg.add(beam);
+      const vgl = glowSprite(0xffe08a, 3.0, 0.4); vgl.position.y = 2.6; vg.add(vgl);
+      parentForPoint(vistaPlat.x, vistaPlat.z).add(vg);
+      animators.push(function (t) { rmat.opacity = 0.4 + 0.25 * Math.sin(t * 2.1 + zi); });
+      const vista = { id: zone.id, zone: zone, x: vistaPlat.x, y: vistaPlat.y, z: vistaPlat.z, r: 3.5, found: !!(progress.v14.vistas && progress.v14.vistas[zone.id]), plat: vistaPlat, group: vg };
+      V.vistas.push(vista); zone.vista = vista;
+    }
+
+    /* --- 보물 상자 갈래 (2단 사이드 발판) --- */
+    const cFrom = route[Math.min(n - 1, zd.chestFrom)];
+    let chestPlat = null;
+    {
+      const st2 = addSideFrom(cFrom, 0.4, zd.chestSide * 4.1, 1.0, 1.65, {});
+      if (st2) chestPlat = addSideFrom(st2, 0.4, zd.chestSide * 5.0, 1.0, 2.05, {});
+      if (chestPlat) {
+        const ch = makeChestMesh(zone.theme, th.glow);
+        ch.group.position.set(chestPlat.x + 0.35, chestPlat.y, chestPlat.z + 0.2); ch.group.rotation.y = 0.5; parentForPoint(chestPlat.x, chestPlat.z).add(ch.group);
+        const ccol = addCollider(chestPlat.x + 0.35, chestPlat.z + 0.2, 0.5, chestPlat.y - 0.8, chestPlat.y + 3);
+        const cid = 'c_' + zone.id;
+        V.chests.push({ id: cid, zone: zone, x: chestPlat.x + 0.35, y: chestPlat.y, z: chestPlat.z + 0.2, group: ch.group, lid: ch.lid, glow: ch.glow, col: ccol, opened: false, plat: chestPlat, reward: (V.chests.length % 2 === 0) ? 'life' : 'mana' });
+        zone.chestPlat = chestPlat;
+      }
+    }
+
+    /* --- 모닥불 (회복 + 체크포인트) --- */
+    if (zd.bonfire) {
+      let bp = null;
+      const bo = [[0, 0], [1.5, 1.5], [1.5, -1.5], [-1.5, 1.5], [-1.5, -1.5], [0, 3], [0, -3], [3, 0], [-3, 0], [3, 3], [-3, 3], [3, -3], [-3, -3]];
+      for (let k = 0; k < bo.length; k++) {
+        const Df = zd.D0 + 3.4 + bo[k][0], Lf = zd.lat[0] + (zd.chestSide * -4.8) + bo[k][1];
+        const q = P2(Df, Lf); const g = floorY(q[0], q[1]);
+        if (Df > hazD0 - 1.0 && Df < hazD1 + 1.0) continue;
+        if (!placeOk(q[0], q[1], 1.05, g + 0.4)) continue;
+        bp = { x: q[0], y: g, z: q[1] }; break;
+      }
+      if (bp) {
+        const bg = new THREE.Group(); bg.position.set(bp.x, bp.y, bp.z);
+        const stone = toonMat(0x8a8f9c), woodM = toonMat(0x6a4428);
+        for (let k = 0; k < 7; k++) { const a = k / 7 * TAU2; const sm = new THREE.Mesh(new THREE.IcosahedronGeometry(0.26, 0), stone); sm.position.set(Math.cos(a) * 0.72, 0.14, Math.sin(a) * 0.72); sm.scale.y = 0.7; bg.add(sm); }
+        for (let k = 0; k < 3; k++) { const w = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.09, 1.1, 6), woodM); w.rotation.z = Math.PI / 2; w.rotation.y = k / 3 * TAU2; w.position.y = 0.16; bg.add(w); }
+        const flame = new THREE.Mesh(new THREE.ConeGeometry(0.34, 0.9, 8), basicMat(0xff8a2a, { transparent: true, opacity: 0.92, fog: false })); flame.position.y = 0.62; bg.add(flame);
+        const flame2 = new THREE.Mesh(new THREE.ConeGeometry(0.18, 0.55, 8), basicMat(0xffe08a, { transparent: true, opacity: 0.95, fog: false })); flame2.position.y = 0.52; bg.add(flame2);
+        const bgl = glowSprite(0xffa83c, 2.4, 0.6); bgl.position.y = 0.7; bg.add(bgl);
+        parentForPoint(bp.x, bp.z).add(bg);
+        const bcol = addCollider(bp.x, bp.z, 0.72, bp.y - 1, bp.y + 2.6);
+        V.bonfires.push({ id: 'bonfire_' + zone.id, zone: zone, x: bp.x, y: bp.y, z: bp.z, cd: 0, cdMax: 25, group: bg, flame: flame, glow: bgl, col: bcol });
+      }
+    }
+
+    /* --- 룬 압력판 퍼즐 + 지름길 다리 + 보물문 --- */
+    if (zd.puzzle) {
+      const pz = { id: 'p_' + zone.id, zone: zone, name: zone.name + ' 룬 퍼즐', plates: [], bridge: [], barrier: null, treasurePlat: null, solved: false };
+      const pSide = -zd.chestSide;
+      const plateDefs = [[3.2, 5.8], [5.6, -4.6], [2.4, -9.8]];
+      for (let k = 0; k < plateDefs.length; k++) {
+        let chosen = null;
+        const po = [[0, 0], [1.2, 0], [-1.2, 0], [0, 1.2], [0, -1.2], [1.8, 1.2], [-1.8, 1.2], [1.8, -1.2], [-1.8, -1.2], [2.8, 0], [-2.8, 0], [0, 2.8], [0, -2.8], [4, 0], [-4, 0], [0, 4], [0, -4]];
+        for (let j = 0; j < po.length; j++) {
+          const Df = zd.D0 + plateDefs[k][0] + po[j][0], Lf = zd.lat[0] + pSide * plateDefs[k][1] * 0.55 + po[j][1];
+          const q = P2(Df, Lf); const g = floorY(q[0], q[1]);
+          if (Df > hazD0 - 1.2 && Df < hazD1 + 1.2) continue;
+          if (Math.abs(g - (Y[0] - 1.12)) > 2.2) continue;      /* 시작 발판과 높이가 이어지는 평지에만 */
+          if (!placeOk(q[0], q[1], 1.5, g + 0.3)) continue;
+          chosen = { x: q[0], z: q[1], y: g }; break;
+        }
+        if (!chosen) { const q = P2(zd.D0 + plateDefs[k][0] + 2.5, zd.lat[0] + plateDefs[k][1] * 0.55); chosen = { x: q[0], z: q[1], y: floorY(q[0], q[1]) }; }
+        const y = chosen.y;
+        const pg = new THREE.Group(); pg.position.set(chosen.x, y, chosen.z);
+        const disc = new THREE.Mesh(new THREE.CylinderGeometry(1.35, 1.45, 0.14, 22), toonTexMat(0xbfc6d6, 'stone', 1)); disc.position.y = 0.07; disc.receiveShadow = true; pg.add(disc);
+        const ringMat = basicMat(th.glow, { transparent: true, opacity: 0.35, blending: THREE.AdditiveBlending, depthWrite: false, fog: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -5, polygonOffsetUnits: -5 });
+        const rr = new THREE.Mesh(new THREE.RingGeometry(0.72, 1.02, 22), ringMat); rr.rotation.x = -Math.PI / 2; rr.position.y = 0.15; pg.add(rr);
+        const rune = new THREE.Mesh(new THREE.OctahedronGeometry(0.2, 0), basicMat(th.glow, { fog: false })); rune.position.y = 0.34; pg.add(rune);
+        const gl = glowSprite(th.glow, 1.8, 0.3); gl.position.y = 0.4; pg.add(gl);
+        parentForPoint(chosen.x, chosen.z).add(pg);
+        pz.plates.push({ x: chosen.x, y: y + 0.14, z: chosen.z, on: false, group: pg, ringMat: ringMat, glow: gl, rune: rune });
+      }
+      /* 보물 플랫폼 + 다리 발판 3개(비활성) + 보물문 */
+      const startPlat = route[0];
+      const tD = zd.D0 + 0.5, tL = zd.lat[0] + pSide * 11.8;
+      let ty = startPlat.baseY + 2.0, tp = null;
+      for (let tt = 0; tt < 3 && !tp; tt++) { ty = startPlat.baseY + 2.0 + tt * 0.7; tp = placeFree(tD, tL, ty, 2.45, {}); }
+      if (tp) {
+        pz.treasurePlat = tp;
+        let prevB = startPlat;
+        for (let k = 0; k < 3; k++) {
+          const f = (k + 1) / 4;
+          const tx = startPlat.baseX + (tp.x - startPlat.baseX) * f, tz = startPlat.baseZ + (tp.z - startPlat.baseZ) * f;
+          const by = startPlat.baseY + (tp.y - startPlat.baseY) * f + 0.15;
+          let bp = null;
+          const bo2 = [[0, 0], [0.8, 0], [-0.8, 0], [0, 0.8], [0, -0.8], [1.6, 0], [-1.6, 0], [0, 1.6], [0, -1.6], [1.2, 1.2], [1.2, -1.2], [-1.2, 1.2], [-1.2, -1.2], [2.4, 0], [-2.4, 0], [0, 2.4], [0, -2.4], [2.0, 1.6], [2.0, -1.6], [-2.0, 1.6], [-2.0, -1.6]];
+          for (let j = 0; j < bo2.length; j++) {
+            const cx2 = tx + bo2[j][0], cz2 = tz + bo2[j][1];
+            const g2 = floorY(cx2, cz2);
+            if (by < g2 + 0.9) continue;
+            if (!placeOk(cx2, cz2, 1.35, by, prevB)) continue;
+            const dd2 = Math.hypot(cx2 - prevB.baseX, cz2 - prevB.baseZ);
+            if (dd2 > prevB.r + 1.35 + 2.3) continue;
+            bp = addPlatObj({ x: cx2, z: cz2, y: by, r: 1.35, active: false, hidden: true, D: tD, L: tL, ph: 0.3 + k, puzzlePlank: pz.id });
+            break;
+          }
+          if (!bp) bp = addPlatObj({ x: tx, z: tz, y: by, r: 1.35, active: false, hidden: true, D: tD, L: tL, ph: 0.3 + k, puzzlePlank: pz.id });
+          prevB = bp;
+          pz.bridge.push(bp);
+        }
+        const dirx = tp.x - startPlat.baseX, dirz = tp.z - startPlat.baseZ, dl = Math.hypot(dirx, dirz) || 1;
+        const bxp = tp.x - (dirx / dl) * (tp.r - 0.15), bzp = tp.z - (dirz / dl) * (tp.r - 0.15);
+        const brot = Math.atan2(dirx / dl, dirz / dl);
+        const bgroup = new THREE.Group(); bgroup.position.set(bxp, tp.y, bzp); bgroup.rotation.y = brot;
+        const bplane = new THREE.Mesh(new THREE.PlaneGeometry(3.4, 2.6), basicMat(th.rim, { transparent: true, opacity: 0.72, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, fog: false })); bplane.position.y = 1.3; bgroup.add(bplane);
+        parentForPoint(bxp, bzp).add(bgroup);
+        const bcol = addBoxCollider(bxp, bzp, 1.75, 0.22, brot, tp.y - 0.5, tp.y + 3.2);
+        pz.barrier = { group: bgroup, col: bcol };
+        const ch = makeChestMesh(zone.theme, th.rim);
+        ch.group.position.set(tp.x + 0.3, tp.y, tp.z + 0.2); ch.group.rotation.y = -0.4; parentForPoint(tp.x, tp.z).add(ch.group);
+        const ccol = addCollider(tp.x + 0.3, tp.z + 0.2, 0.5, tp.y - 0.8, tp.y + 3);
+        V.chests.push({ id: pz.id, zone: zone, x: tp.x + 0.3, y: tp.y, z: tp.z + 0.2, group: ch.group, lid: ch.lid, glow: ch.glow, col: ccol, opened: false, plat: tp, puzzle: pz.id, reward: 'life' });
+      }
+      V.puzzles.push(pz);
+    }
+
+    /* --- 필드 미니 챌린지 (룬 링 연속 통과) --- */
+    if (zd.challenge) {
+      const ch = { id: zone.id, zone: zone, name: (V.challengeMeta[zone.id] || {}).title || (zone.name + ' 룬 링'), start: { x: route[0].baseX, y: route[0].baseY, z: route[0].baseZ, r: 2.3 },
+        rings: [], timeLimit: 22, state: (progress.v14.challenges && progress.v14.challenges[zone.id]) ? 'done' : 'idle', t: 0, idx: 0, cd: 0, color: th.glow };
+      const ringIdxs = [1, 2, 3, 4, 5];
+      const rg = new THREE.Group(); parentForPoint(route[3].baseX, route[3].baseZ).add(rg);
+      for (let k = 0; k < ringIdxs.length; k++) {
+        const pl = route[ringIdxs[k]];
+        const rm = basicMat(th.glow, { transparent: true, opacity: 0.9, blending: THREE.AdditiveBlending, depthWrite: false, fog: false });
+        const mesh = new THREE.Mesh(new THREE.TorusGeometry(1.45, 0.12, 8, 26), rm);
+        mesh.position.set(pl.baseX, pl.baseY + 1.25, pl.baseZ);
+        mesh.rotation.y = Math.atan2(ux, uz);
+        mesh.visible = false;
+        rg.add(mesh);
+        ch.rings.push({ x: pl.baseX, y: pl.baseY + 1.25, z: pl.baseZ, mesh: mesh });
+      }
+      rg.visible = false; ch.ringGroup = rg;
+      V.challenges.push(ch);
+    }
+
+    /* --- 부서지는 수정 군락(발판 위) · 항아리(땅) --- */
+    {
+      const pl = route[3];
+      const off = -zd.chestSide * 1.15;
+      const bx = pl.baseX + lx * off, bz = pl.baseZ + lz * off;
+      if (pl.isStatic) {
+        const g = new THREE.Group(); g.position.set(bx, pl.y, bz);
+        const cm = toonMat(0x9fe8ff, { emissive: 0x3fb8f0, emissiveIntensity: 1.1 });
+        const c1 = new THREE.Mesh(new THREE.OctahedronGeometry(0.4, 0), cm); c1.scale.set(0.8, 1.7, 0.8); c1.position.y = 0.55; g.add(c1);
+        const c2 = new THREE.Mesh(new THREE.OctahedronGeometry(0.22, 0), cm); c2.scale.set(0.8, 1.4, 0.8); c2.position.set(0.34, 0.3, 0.1); g.add(c2);
+        const c3 = new THREE.Mesh(new THREE.OctahedronGeometry(0.16, 0), cm); c3.position.set(-0.3, 0.22, -0.12); g.add(c3);
+        g.add(glowSprite(0x7fe8ff, 1.8, 0.4));
+        parentForPoint(bx, bz).add(g);
+        const col = addCollider(bx, bz, 0.42, pl.y - 0.6, pl.y + 2.4);
+        V.breakables.push({ id: 'cr_' + zone.id, zoneObj: zone, zone: zone.id, kind: 'crystal', x: bx, y: pl.y, z: bz, mesh: g, col: col, alive: true });
+      }
+      /* 시작 지점 근처 땅 위 수정 군락 1개 */
+      const go = [[2.8, 2.4], [-2.6, -2.2], [4.2, -2.6], [-4.0, 2.8], [5.4, 1.8], [-5.2, -1.8]];
+      for (let k = 0; k < go.length; k++) {
+        const Df = zd.D0 + 2.4 + go[k][0], Lf = zd.lat[0] + zd.chestSide * -1 * go[k][1] * 0.9;
+        if (Df > hazD0 - 1.0 && Df < hazD1 + 1.0) continue;
+        const q = P2(Df, Lf); const g = floorY(q[0], q[1]);
+        if (!placeOk(q[0], q[1], 0.75, g + 0.4)) continue;
+        const grp = new THREE.Group(); grp.position.set(q[0], g, q[1]);
+        const cm = toonMat(0xb79bff, { emissive: 0x5a3fd0, emissiveIntensity: 1.0 });
+        const c1 = new THREE.Mesh(new THREE.OctahedronGeometry(0.36, 0), cm); c1.scale.set(0.8, 1.8, 0.8); c1.position.y = 0.6; grp.add(c1);
+        const c2 = new THREE.Mesh(new THREE.OctahedronGeometry(0.2, 0), cm); c2.scale.set(0.8, 1.4, 0.8); c2.position.set(0.36, 0.34, 0.08); grp.add(c2);
+        grp.add(glowSprite(0xc59bff, 1.7, 0.35));
+        parentForPoint(q[0], q[1]).add(grp);
+        const col = addCollider(q[0], q[1], 0.4, g - 0.5, g + 2.2);
+        V.breakables.push({ id: 'gc_' + zone.id, zoneObj: zone, zone: zone.id, kind: 'crystal', x: q[0], y: g, z: q[1], mesh: grp, col: col, alive: true });
+        break;
+      }
+    }
+    if (zd.bonfire) {
+      const po = [[3.0, -2.2], [-2.4, 2.6], [4.6, 2.4], [-3.8, -2.8]];
+      for (let k = 0; k < po.length; k++) {
+        const Df = zd.D0 + 2.2 + po[k][0], Lf = zd.lat[0] + zd.chestSide * po[k][1];
+        if (Df > hazD0 - 1.0 && Df < hazD1 + 1.0) continue;
+        const q = P2(Df, Lf); const g = floorY(q[0], q[1]);
+        if (!placeOk(q[0], q[1], 0.8, g + 0.4)) continue;
+        const mesh = new THREE.Mesh(potGeo, toonTexMat(0xd9a074, 'wood', 1)); mesh.position.set(q[0], g, q[1]); mesh.castShadow = true; parentForPoint(q[0], q[1]).add(mesh);
+        const col = addCollider(q[0], q[1], 0.34, g - 0.5, g + 2.2);
+        V.breakables.push({ id: 'pot_' + zone.id, zoneObj: zone, zone: zone.id, kind: 'pot', x: q[0], y: g, z: q[1], mesh: mesh, col: col, alive: true });
+        break;
+      }
+    }
+
+    /* ---------- 랜드마크 ---------- */
+    (function () {
+      const lm = zd.landmark; if (!lm) return;
+      let spot = null;
+      const lo = [[0, 0], [0, 2.5], [0, -2.5], [3, 0], [-3, 0], [3, 2.5], [-3, 2.5], [3, -2.5], [-3, -2.5], [0, 5], [0, -5], [5, 0], [-5, 0], [5, 4], [-5, 4], [5, -4], [-5, -4], [0, 7.5], [0, -7.5], [7.5, 0], [-7.5, 0], [4, 6.2], [4, -6.2], [-4, 6.2], [-4, -6.2], [8, 6], [8, -6], [-8, 6], [-8, -6], [0, 10.5], [0, -10.5], [0, 14], [0, -14], [8, 10], [8, -10], [-8, 10], [-8, -10], [12, 8], [12, -8], [-12, 8], [-12, -8], [0, 18], [0, -18], [16, 0], [-16, 0]];
+      for (let k = 0; k < lo.length; k++) {
+        const Df = zd.landD + lo[k][0], Lf = zd.landL + lo[k][1];
+        if (Df > hazD0 - 1.5 && Df < hazD1 + 1.5 && Math.abs(Lf - zone.hazL0) < zone.hazHW + 3.0) continue;   /* 위험 지대 안에는 세우지 않는다 */
+        const q = P2(Df, Lf); const g = floorY(q[0], q[1]);
+        if (!placeOk(q[0], q[1], 2.6, g + 1.6)) continue;
+        spot = { x: q[0], z: q[1], y: g, D: Df, L: Lf }; break;
+      }
+      if (!spot) return;   /* 마땅한 자리가 없으면 세우지 않는다 */
+      const G = new THREE.Group(); G.position.set(spot.x, spot.y, spot.z);
+      const ry = Math.atan2(ux, uz) + 0.5; G.rotation.y = ry;
+      const baseY = spot.y;
+      const cR = Math.cos(ry), sR = Math.sin(ry);
+      const addLmCol = function (lx2, lz2, r, h) { addCollider(spot.x + lx2 * cR + lz2 * sR, spot.z - lx2 * sR + lz2 * cR, r, baseY - 1.2, baseY + h); };
+      if (lm === 'statue') {
+        const st = toonTexMat(0xb9b3a2, 'stone', 2), stD = toonTexMat(0x8a846f, 'stone', 2), moss = toonMat(0x6fa87a);
+        const plinth = new THREE.Mesh(new THREE.BoxGeometry(6.4, 1.3, 4.4), stD); plinth.position.y = 0.65; plinth.castShadow = true; G.add(plinth);
+        const torso = new THREE.Mesh(new THREE.BoxGeometry(3.2, 6.4, 2.2), st); torso.position.set(-0.4, 4.2, 0); torso.rotation.z = 0.34; torso.castShadow = true; G.add(torso);
+        const shoulder = new THREE.Mesh(new THREE.BoxGeometry(4.4, 1.5, 2.4), st); shoulder.position.set(-1.5, 6.9, 0); shoulder.rotation.z = 0.34; G.add(shoulder);
+        const head = new THREE.Mesh(new THREE.SphereGeometry(1.35, 14, 10), st); head.position.set(-2.6, 8.0, 0); head.scale.set(1, 1.05, 0.9); G.add(head);
+        const crownFrag = new THREE.Mesh(new THREE.CylinderGeometry(0.9, 1.1, 0.7, 6), toonMat(0xc9a25e)); crownFrag.position.set(-2.9, 9.2, 0); crownFrag.rotation.z = 0.4; G.add(crownFrag);
+        const arm = new THREE.Mesh(new THREE.CylinderGeometry(0.55, 0.62, 4.2, 8), st); arm.position.set(2.3, 1.4, 1.4); arm.rotation.z = Math.PI / 2 - 0.2; arm.rotation.y = 0.4; G.add(arm);
+        for (let k = 0; k < 5; k++) { const ms = new THREE.Mesh(new THREE.SphereGeometry(0.5 + (k % 2) * 0.2, 8, 6), moss); ms.position.set(-2 + k * 0.9, 1.35, 1.6 + (k % 3) * 0.3); ms.scale.y = 0.4; G.add(ms); }
+        const gl = glowSprite(0x9fe8ff, 4.2, 0.36); gl.position.set(-0.4, 4.4, 1.3); G.add(gl);
+        const rune = new THREE.Mesh(new THREE.RingGeometry(0.9, 1.25, 20), basicMat(0x9fe8ff, { transparent: true, opacity: 0.7, blending: THREE.AdditiveBlending, depthWrite: false, fog: false, side: THREE.DoubleSide })); rune.position.set(-0.4, 4.6, 1.35); G.add(rune);
+        parentForPoint(spot.x, spot.z).add(G);
+        addBoxCollider(spot.x, spot.z, 3.3, 2.3, ry, baseY - 1.2, baseY + 9);
+        animators.push(function (t) { rune.material.opacity = 0.5 + 0.3 * Math.sin(t * 2.2); gl.material.opacity = 0.28 + 0.12 * Math.sin(t * 2.2); });
+      } else if (lm === 'frozenArch') {
+        const ice = toonMat(0xbfe6ff, { emissive: 0x5ab8f0, emissiveIntensity: 0.35 }), iceD = toonMat(0x8fc4e8);
+        for (let s = -1; s <= 1; s += 2) {
+          const pil = new THREE.Mesh(new THREE.CylinderGeometry(1.0, 1.35, 9.5, 8), s < 0 ? ice : iceD); pil.position.set(s * 4.2, 4.75, 0); pil.castShadow = true; G.add(pil);
+          const cap = new THREE.Mesh(new THREE.OctahedronGeometry(0.9, 0), ice); cap.scale.set(0.8, 1.8, 0.8); cap.position.set(s * 4.2, 10.3, 0); G.add(cap);
+          addLmCol(s * 4.2, 0, 1.4, 10.5);
+        }
+        const arch = new THREE.Mesh(new THREE.TorusGeometry(4.2, 0.75, 8, 20, Math.PI), ice); arch.position.y = 9.5; arch.castShadow = true; G.add(arch);
+        const gl = glowSprite(0x8fe0ff, 5.0, 0.32); gl.position.set(0, 11.2, 0); G.add(gl);
+        for (let k = 0; k < 4; k++) { const sh = new THREE.Mesh(new THREE.OctahedronGeometry(0.5, 0), ice); sh.scale.set(0.7, 2.0, 0.7); sh.position.set(-2.2 + k * 1.45, 0.5, 1.9 - (k % 2) * 0.8); G.add(sh); }
+        parentForPoint(spot.x, spot.z).add(G);
+      } else if (lm === 'volcanoHorns') {
+        const obs = toonTexMat(0x2a2034, 'obsidian', 1.5, { emissive: 0x3a1040, emissiveIntensity: 0.25 }), lavaM = basicMat(0xff7a2a, { fog: false });
+        for (let s = -1; s <= 1; s += 2) {
+          const horn = new THREE.Mesh(new THREE.ConeGeometry(1.5, 11, 7), obs); horn.position.set(s * 3.6, 5.5, 0); horn.rotation.z = -s * 0.24; horn.castShadow = true; G.add(horn);
+          const crack = new THREE.Mesh(new THREE.BoxGeometry(0.35, 6.5, 0.2), lavaM); crack.position.set(s * 3.6, 3.6, 1.2); crack.rotation.z = -s * 0.24; G.add(crack);
+          addLmCol(s * 3.6, 0, 1.55, 11);
+        }
+        const center = new THREE.Mesh(new THREE.OctahedronGeometry(1.1, 0), lavaM); center.scale.set(0.9, 1.6, 0.9); center.position.y = 4.4; G.add(center);
+        const gl = glowSprite(0xff7a2a, 5.0, 0.4); gl.position.set(0, 4.4, 0); G.add(gl);
+        parentForPoint(spot.x, spot.z).add(G);
+        animators.push(function (t) { center.rotation.y = t * 0.7; center.position.y = 4.4 + Math.sin(t * 1.8) * 0.25; gl.material.opacity = 0.32 + 0.12 * Math.sin(t * 3.1); });
+      } else if (lm === 'windmill') {
+        const mar = toonTexMat(0xdfe6f5, 'marble', 1.5), goldM = toonMat(0xffd56a, { emissive: 0x6b4a12, emissiveIntensity: 0.4 });
+        for (let s = -1; s <= 1; s += 2) { const p = new THREE.Mesh(new THREE.BoxGeometry(1.3, 8.4, 1.3), mar); p.position.set(s * 3.4, 4.2, 0); p.castShadow = true; G.add(p); const c = new THREE.Mesh(new THREE.BoxGeometry(1.7, 0.4, 1.7), goldM); c.position.set(s * 3.4, 8.5, 0); G.add(c); addLmCol(s * 3.4, 0, 1.05, 9); }
+        const beam = new THREE.Mesh(new THREE.BoxGeometry(8.6, 0.7, 0.9), mar); beam.position.y = 8.6; G.add(beam);
+        const hub = new THREE.Group(); hub.position.set(0, 8.6, 0.75);
+        const hubC = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.42, 0.6, 10), goldM); hubC.rotation.x = Math.PI / 2; hub.add(hubC);
+        for (let k = 0; k < 4; k++) { const bl = new THREE.Mesh(new THREE.BoxGeometry(0.55, 5.4, 0.12), basicMat(0xeaf4ff, { fog: false, transparent: true, opacity: 0.92 })); bl.position.y = 2.7; const holder = new THREE.Group(); holder.rotation.z = k * Math.PI / 2; holder.add(bl); hub.add(holder); }
+        G.add(hub);
+        const gl = glowSprite(0xffe08a, 4.0, 0.32); gl.position.set(0, 8.6, 0); G.add(gl);
+        parentForPoint(spot.x, spot.z).add(G);
+        animators.push(function (t) { hub.rotation.z = t * 0.9; });
+      } else if (lm === 'coralArch') {
+        const cr = toonMat(0xff8fb8, { emissive: 0x7a2a4a, emissiveIntensity: 0.35 }), cr2 = toonMat(0x3fe0d8, { emissive: 0x1a7a78, emissiveIntensity: 0.4 });
+        for (let s = -1; s <= 1; s += 2) { const pil = new THREE.Mesh(new THREE.CylinderGeometry(1.05, 1.5, 7.5, 8), s < 0 ? cr : cr2); pil.position.set(s * 4.2, 3.75, 0); pil.castShadow = true; G.add(pil); for (let b = 0; b < 3; b++) { const br = new THREE.Mesh(new THREE.ConeGeometry(0.4, 2.4, 6), s < 0 ? cr2 : cr); br.position.set(s * 4.2 + (b - 1) * 0.8, 6.6 + (b % 2) * 0.6, 0.4); br.rotation.z = (b - 1) * 0.5; G.add(br); } addLmCol(s * 4.2, 0, 1.55, 8); }
+        const arch = new THREE.Mesh(new THREE.TorusGeometry(4.2, 0.85, 8, 20, Math.PI), cr); arch.position.y = 7.2; arch.castShadow = true; G.add(arch);
+        const gl = glowSprite(0x6fffe0, 5.2, 0.34); gl.position.set(0, 10.2, 0); G.add(gl);
+        for (let k = 0; k < 5; k++) {
+          const jf = new THREE.Group();
+          const cap = new THREE.Mesh(new THREE.SphereGeometry(0.55, 12, 8, 0, TAU2, 0, Math.PI * 0.55), basicMat(0x8fffe8, { transparent: true, opacity: 0.85, fog: false })); jf.add(cap);
+          for (let tt = 0; tt < 4; tt++) { const tn = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.03, 0.9, 5), basicMat(0xbffcf6, { transparent: true, opacity: 0.7, fog: false })); tn.position.set((tt - 1.5) * 0.18, -0.6, 0.1); jf.add(tn); }
+          const jg = glowSprite(0x6fffe0, 2.2, 0.4); jf.add(jg);
+          jf.position.set(-5 + k * 2.5, 11.5 + (k % 2) * 1.6, -1.2 + (k % 3) * 1.2);
+          G.add(jf); const jb = jf.position.y, ph = k * 1.3;
+          animators.push(function (t) { jf.position.y = jb + Math.sin(t * 1.4 + ph) * 0.55; jf.rotation.y = t * 0.5 + ph; });
+        }
+        parentForPoint(spot.x, spot.z).add(G);
+      } else if (lm === 'obelisk') {
+        const sd = toonTexMat(0xe0c68a, 'sand', 1.2), gd = toonMat(0xffd05a, { emissive: 0x6b4a12, emissiveIntensity: 0.45 });
+        const base = new THREE.Mesh(new THREE.BoxGeometry(3.2, 1.0, 3.2), sd); base.position.y = 0.5; base.castShadow = true; G.add(base);
+        const ob = new THREE.Mesh(new THREE.CylinderGeometry(0.5, 1.3, 11.5, 4, 1), sd); ob.rotation.y = Math.PI / 4; ob.position.y = 6.6; ob.castShadow = true; G.add(ob);
+        const tip = new THREE.Mesh(new THREE.ConeGeometry(0.68, 1.5, 4), gd); tip.rotation.y = Math.PI / 4; tip.position.y = 13.1; G.add(tip);
+        const gl = glowSprite(0xffd27a, 4.6, 0.4); gl.position.set(0, 13.4, 0); G.add(gl);
+        const runeM = basicMat(0xffe08a, { transparent: true, opacity: 0.8, blending: THREE.AdditiveBlending, depthWrite: false, fog: false, side: THREE.DoubleSide });
+        for (let k = 0; k < 3; k++) { const rr = new THREE.Mesh(new THREE.PlaneGeometry(0.5, 1.4), runeM); rr.position.set(0, 5.2 + k * 2.1, 0.92 - k * 0.075); G.add(rr); }
+        const trunkM = toonMat(0x9a7a4a), leafM = toonMat(0x4fb86a, { side: THREE.DoubleSide });
+        for (let k = 0; k < 3; k++) {
+          const a = k * 2.2 + 0.6, px = Math.cos(a) * 5.4, pz = Math.sin(a) * 5.4;
+          const tr = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.32, 5.2, 6), trunkM); tr.position.set(px, 2.6, pz); tr.rotation.z = 0.12 * (k % 2 ? 1 : -1); tr.castShadow = true; G.add(tr);
+          for (let l = 0; l < 5; l++) { const lf = new THREE.Mesh(new THREE.ConeGeometry(0.36, 2.4, 4), leafM); lf.position.set(px + Math.cos(l * 1.257) * 0.95, 5.3, pz + Math.sin(l * 1.257) * 0.95); lf.rotation.z = Math.cos(l * 1.257) * 1.15; lf.rotation.x = -Math.sin(l * 1.257) * 1.15; lf.scale.set(0.5, 1, 1); G.add(lf); }
+          addLmCol(px, pz, 0.45, 5.5);
+        }
+        const pool = new THREE.Mesh(new THREE.CircleGeometry(3.2, 22), basicMat(0x3fb8d8, { transparent: true, opacity: 0.6, fog: false })); pool.rotation.x = -Math.PI / 2; pool.position.set(-0.5, 0.06, 0.5); G.add(pool);
+        parentForPoint(spot.x, spot.z).add(G);
+        addLmCol(0, 0, 1.55, 13.5);
+        animators.push(function (t) { gl.material.opacity = 0.3 + 0.14 * Math.sin(t * 2.4); });
+      } else if (lm === 'giantMushroom') {
+        const trunkM = toonMat(0x6f5a8e), capM = toonMat(0xb79bff, { emissive: 0x6a3fe0, emissiveIntensity: 0.65 }), spM = basicMat(0x8fffe0, { fog: false });
+        const tr = new THREE.Mesh(new THREE.CylinderGeometry(1.15, 1.75, 8.2, 12), trunkM); tr.position.y = 4.1; tr.castShadow = true; G.add(tr);
+        const cap = new THREE.Mesh(new THREE.SphereGeometry(5.0, 22, 12, 0, TAU2, 0, Math.PI * 0.52), capM); cap.scale.set(1, 0.42, 1); cap.position.y = 7.7; cap.castShadow = true; G.add(cap);
+        for (let k = 0; k < 7; k++) { const a = k / 7 * TAU2; const sp = new THREE.Mesh(new THREE.SphereGeometry(0.42, 8, 6), spM); sp.scale.y = 0.3; sp.position.set(Math.cos(a) * 3.3, 9.0 + Math.sin(a * 2) * 0.16, Math.sin(a) * 3.3); G.add(sp); }
+        const gl = glowSprite(0xc59bff, 6.5, 0.4); gl.position.y = 9.6; G.add(gl);
+        for (let k = 0; k < 3; k++) { const a = k * 2.1 + 0.4; const sm = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.32, 1.2, 8), trunkM); sm.position.set(Math.cos(a) * 4.4, 0.6, Math.sin(a) * 4.4); G.add(sm); const sc = new THREE.Mesh(new THREE.SphereGeometry(1.15, 12, 8, 0, TAU2, 0, Math.PI * 0.5), capM); sc.scale.set(1, 0.45, 1); sc.position.set(Math.cos(a) * 4.4, 1.1, Math.sin(a) * 4.4); G.add(sc); addLmCol(Math.cos(a) * 4.4, Math.sin(a) * 4.4, 0.4, 1.6); }
+        parentForPoint(spot.x, spot.z).add(G);
+        addLmCol(0, 0, 1.85, 9.5);
+        animators.push(function (t) { cap.rotation.y = Math.sin(t * 0.4) * 0.08; gl.material.opacity = 0.3 + 0.14 * Math.sin(t * 1.9); });
+      } else if (lm === 'clockGear') {
+        const br = toonTexMat(0xc9a25e, 'brass', 1.5, { emissive: 0x4a3408, emissiveIntensity: 0.3 }), brD = toonMat(0x6e5326);
+        for (let s = -1; s <= 1; s += 2) { const p = new THREE.Mesh(new THREE.BoxGeometry(1.2, 8.6, 1.2), br); p.position.set(s * 3.9, 4.3, 0); p.castShadow = true; G.add(p); addLmCol(s * 3.9, 0, 0.95, 9); }
+        const top = new THREE.Mesh(new THREE.BoxGeometry(9.2, 0.8, 1.4), br); top.position.y = 8.6; G.add(top);
+        const gearG = new THREE.Group(); gearG.position.set(0, 5.6, 0.2);
+        const rim = new THREE.Mesh(new THREE.TorusGeometry(2.7, 0.5, 8, 22), br); gearG.add(rim);
+        for (let k = 0; k < 10; k++) { const a = k / 10 * TAU2; const th2 = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.9, 0.55), br); th2.position.set(Math.cos(a) * 3.2, Math.sin(a) * 3.2, 0); th2.rotation.z = a; gearG.add(th2); }
+        const hub = new THREE.Mesh(new THREE.CylinderGeometry(0.7, 0.7, 0.8, 12), brD); hub.rotation.x = Math.PI / 2; gearG.add(hub);
+        G.add(gearG);
+        const pend = new THREE.Group(); pend.position.set(0, 8.1, 0.75);
+        const rod = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.08, 3.6, 6), brD); rod.position.y = -1.8; pend.add(rod);
+        const wt = new THREE.Mesh(new THREE.CylinderGeometry(0.85, 0.85, 0.35, 16), br); wt.rotation.x = Math.PI / 2; wt.position.y = -3.7; pend.add(wt);
+        G.add(pend);
+        const gl = glowSprite(0xffc860, 4.6, 0.34); gl.position.set(0, 5.6, 0); G.add(gl);
+        parentForPoint(spot.x, spot.z).add(G);
+        animators.push(function (t) { gearG.rotation.z = t * 0.55; pend.rotation.z = Math.sin(t * 1.7) * 0.32; });
+      }
+      zone.landmarkPos = spot;
+    })();
+  }
+
+  /* 상자/퍼즐 초기 상태 동기화 */
+  const pr0 = v14EnsurePr();
+  V.chests.forEach(function (c) { if (pr0.chests[c.id]) { c.opened = true; if (c.lid) c.lid.rotation.x = -1.15; if (c.glow) c.glow.material.opacity = 0.08; if (c.col) c.col.off = true; } });
+  V.breakables.forEach(function (b) { if (pr0.broken[b.id]) { b.alive = false; if (b.mesh) b.mesh.visible = false; if (b.col) b.col.off = true; } });
+  V.puzzles.forEach(function (pz) { if (pr0.puzzles[pz.id]) { pz.solved = true; pz.bridge.forEach(function (bp) { bp.active = true; if (bp.group) bp.group.visible = true; }); if (pz.barrier) { if (pz.barrier.col) pz.barrier.col.off = true; if (pz.barrier.group) pz.barrier.group.visible = false; } } });
+})();
 
 /* ------------------------------ world population ------------------------------ */
 const slimeDefs = [
@@ -11953,6 +13107,22 @@ function updateHUD() {
     const nearBoss = Math.hypot(P.pos.x - eb.pos.x, P.pos.z - eb.pos.z) < 42 && Math.abs(P.pos.y - eb.pos.y) < 20;
     bossBar.classList.toggle('show', nearBoss);
   } else bossBar.classList.remove('show');
+  /* v14: 방어 패링 쿨다운 게이지 · 탐험 발견 배지 */
+  if (guardCdEl) {
+    const rem = Math.max(0, P.guardReadyAt - state.realTime);
+    const showCd = state.started && rem > 0.001;
+    if (showCd !== _guardCdShown) { _guardCdShown = showCd; guardCdEl.classList.toggle('show', showCd); if (btnGuardEl) btnGuardEl.classList.toggle('cooling', showCd); }
+    if (showCd) {
+      const pct = Math.round(Math.min(1, rem / PARRY_CD) * 100);
+      if (pct !== _guardCdPct) { _guardCdPct = pct; guardCdFillEl.style.width = pct + '%'; }
+      setTxt(guardCdTxtEl, rem.toFixed(1) + '초');
+      if (btnGuardEl) { const tc = btnGuardEl.querySelector('.tcd'); if (tc) setTxt(tc, rem.toFixed(1)); }
+    }
+  }
+  if (exploreBadgeEl) {
+    const ec = v14Counts();
+    if (ec.total !== _exploreShown) { _exploreShown = ec.total; exploreCountEl.textContent = String(ec.total); exploreTotalEl.textContent = String(ec.max); }
+  }
 }
 function refreshSkillDock() {
   if (!sdWaveEl) return;
@@ -12084,7 +13254,7 @@ function respawnPlayer() {
   riposteFx.active = false; riposteFx.arc.visible = false; riposteFx.core.visible = false; riposteFx.streak.visible = false; riposteFx.streakCore.visible = false;
   state.slowmo = 0; state.hitstop = 0; state.camShake = 0; state.camKickX = 0; state.camKickZ = 0; state.camZoom = 0;
   hideSlashes();
-  camera.position.set(P.pos.x + CAM_OFF.x, P.pos.y + CAM_OFF.y, P.pos.z + CAM_OFF.z);
+  updateCamBasis(); camera.position.set(P.pos.x + camOffRot.x, P.pos.y + camOffRot.y, P.pos.z + camOffRot.z);
   camLook.set(P.pos.x, P.pos.y + 1.15, P.pos.z);
   resetEnemies();
   updateHearts();
@@ -12359,6 +13529,7 @@ function frame(now) {
   if (state.started && !paused && P.state !== 'dead') state.playTime = (state.playTime || 0) + rawDt;
   if (!startedFirstCull) { startedFirstCull = true; updateWorldCullNow(); }
   if (state.started && !paused) {
+    updateV14(dt);
     updatePlayer(dt);
     updateGates(dt);
     updateFairy(dt);
@@ -12430,6 +13601,8 @@ window.__zelda = {
   telegraphs: telegraphs, fxRings: fxRings, parts: parts, PARRY_WINDOW: PARRY_WINDOW, RIPOSTE_WINDOW: RIPOSTE_WINDOW, HEAL_COST: HEAL_COST,
   combatUpgradeLevel: combatUpgradeLevel, parryKnockback: parryKnockback,
   FAIRY: FAIRY, fairyGoal: fairyGoal, callFairyGuide: callFairyGuide, startFairyLead: startFairyLead, updateFairy: updateFairy, showFairyHint: showFairyHint, FAIRY_BOSSES: FAIRY_BOSSES,
+  V14: V14, V14_PLATS: V14_PLATS, v14PlatUnder: v14PlatUnder, v14JumpReach: v14JumpReach, updateV14: updateV14, v14Break: v14Break, v14Counts: v14Counts, v14FallRespawn: v14FallRespawn, PARRY_CD: PARRY_CD, guardDenied: guardDenied,
+  rotateCamera: rotateCamera, resetCamera: resetCamera, camState: camState, camOccFactor: camOccFactor, updateCamBasis: updateCamBasis, camOffRot: camOffRot, updateCamera: updateCamera, CAM_AZ_STEP: CAM_AZ_STEP,
   GATE_ZONES: GATE_ZONES, gateZoneOf: gateZoneOf, gateRemaining: gateRemaining, gateCleared: gateCleared, unlockGateZone: unlockGateZone, refreshGateZone: function (gz) { if (window.__gateRefresh) window.__gateRefresh(gz); }, updateGates: updateGates, GATE_SOULS: GATE_SOULS, gateGuardKilled: gateGuardKilled, bossGateLocked: bossGateLocked,
   resolveColliders: resolveColliders, sweptColliders: sweptColliders, colliderPenetration: colliderPenetration, ejectFromColliders: ejectFromColliders, collidersNear: function (x, z, r) { const out = []; for (let i = 0; i < colliders.length; i++) { const c = colliders[i]; if (Math.hypot(c.x - x, c.z - z) <= r + (c.r || 0)) out.push(c); } return out; }, COLL_CELL: COLL_CELL, COLL_ITERS: COLL_ITERS, COLL_SUB_K: COLL_SUB_K,
   startGame: startGame, doAttack: doAttack, doRoll: doRoll, doMagic: doMagic, doGuard: doGuard, releaseGuard: releaseGuard, doHeal: doHeal, healPlayer: healPlayer,
@@ -12444,8 +13617,8 @@ window.__zelda = {
   floorAt: floorAt, groundH: groundH, lavaDist: lavaDist, corridorDist: corridorDist, inLava: inLava,
   doJump: doJump, useActiveSkill: useActiveSkill, interact: interact, grantCrystal: grantCrystal, grantSP: grantCrystal, grantMaxHp: grantMaxHp,
   recalcStats: recalcStats, tryBuySkill: tryBuySkill, openSkillModal: openSkillModal, openMapModal: openMapModal, warpTo: warpTo,
-  snapCamera: function () { camLook.set(P.pos.x, P.pos.y + 1.15, P.pos.z); camera.position.set(P.pos.x + CAM_OFF.x, P.pos.y + CAM_OFF.y, P.pos.z + CAM_OFF.z); },
-  step: function (dt, n) { for (let i = 0; i < n; i++) { state.realTime += dt; updatePlayer(dt); for (let j = 0; j < enemies.length; j++) enemies[j].update(dt); updateWaves(dt); updateActiveFx(dt); updatePickups(dt); updateHazards(dt); updateGhosts(dt); updateTelegraphs(dt); updateSprings(dt); updateFxRings(dt); updateParticles(dt); updateHUD(); } },
+  snapCamera: function () { updateCamBasis(); camLook.set(P.pos.x, P.pos.y + 1.15, P.pos.z); camera.position.set(P.pos.x + camOffRot.x, P.pos.y + camOffRot.y, P.pos.z + camOffRot.z); },
+  step: function (dt, n) { for (let i = 0; i < n; i++) { state.realTime += dt; updateV14(dt); updatePlayer(dt); for (let j = 0; j < enemies.length; j++) enemies[j].update(dt); updateWaves(dt); updateActiveFx(dt); updatePickups(dt); updateHazards(dt); updateGhosts(dt); updateTelegraphs(dt); updateSprings(dt); updateFxRings(dt); updateParticles(dt); updateHUD(); } },
   BOSSES: BOSSES, breakPot: breakPot, doJump: doJump, fireWave: fireWave, fireBladeWave: fireBladeWave, perfectParry: perfectParry, perfectGuard: perfectParry,
   swordClash: swordClash, canSwordClash: canSwordClash, enemySlashClashReady: enemySlashClashReady, playerSlashActive: playerSlashActive, spawnOrb: spawnOrb, spawnClashBurst: spawnClashBurst, spawnGuardSpark: spawnGuardSpark, parryShockwave: parryShockwave,
   ATTACK_DUR: ATTACK_BASE_DUR, ATTACK_HIT: ATTACK_HIT, ATTACK_BASE_DUR: ATTACK_BASE_DUR, attackDurOf: attackDurOf, attackRecoverOf: attackRecoverOf, attackSpeedMult: attackSpeedMult, AIR_RANGE: AIR_RANGE, CLASH_HITSTOP: CLASH_HITSTOP, CLASH_LOCK: CLASH_LOCK, CLASH_WINDOW: CLASH_WINDOW, CLASH_AIR_WINDOW: CLASH_AIR_WINDOW, CLASH_BOSS_STAGGER: CLASH_BOSS_STAGGER,

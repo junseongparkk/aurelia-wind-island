@@ -63,6 +63,23 @@
   #parryStreak:empty{ display:none; }
   #parryBadge.pop{ animation:parryPop .38s cubic-bezier(.2,.8,.3,1.25); }
   @keyframes parryPop{ 0%{ transform:scale(.7); filter:brightness(1.8); } 55%{ transform:scale(1.16); filter:brightness(1.4); } 100%{ transform:scale(1); filter:brightness(1); } }
+  /* v14: 방어 패링 쿨다운 게이지 · 탐험 발견 배지 */
+  #guardCd{ display:none; align-items:center; gap:6px; margin-top:2px; font-family:'Jua','Pretendard',sans-serif; font-size:12px; line-height:1.1; letter-spacing:.3px; padding:4px 10px 3px 8px; border-radius:999px; background:linear-gradient(180deg, rgba(22,40,70,.78), rgba(8,18,40,.8)); border:1.5px solid rgba(140,200,255,.75); color:#dceeff; box-shadow:0 2px 10px rgba(0,0,0,.25); white-space:nowrap; }
+  #guardCd.show{ display:flex; }
+  #guardCd .gcdIcon{ font-size:13px; filter:grayscale(.4); }
+  #guardCd .gcdBar{ width:78px; height:7px; border-radius:999px; background:rgba(8,16,36,.8); overflow:hidden; border:1px solid rgba(150,200,255,.4); }
+  #guardCdFill{ height:100%; width:0%; background:linear-gradient(90deg,#6fa8e8,#9fe0ff); border-radius:999px; }
+  #guardCdTxt{ color:#9fd8ff; font-size:11.5px; min-width:32px; text-align:right; }
+  #guardCd.deny{ animation:barDeny .3s; border-color:#ff9a8a; }
+  #guardCd.deny #guardCdTxt{ color:#ffb0a0; }
+  #btnGuard.cooling{ filter:grayscale(.72) brightness(.82); }
+  #btnGuard.cooling .tcd{ display:flex; font-size:15px; }
+  #exploreBadge{ pointer-events:auto; display:flex; align-items:center; gap:5px; margin-top:2px; cursor:pointer; font-family:'Jua','Pretendard',sans-serif; font-size:12.5px; line-height:1.1; letter-spacing:.3px; padding:4px 10px 3px 8px; border-radius:999px; background:linear-gradient(180deg, rgba(18,52,62,.78), rgba(8,26,34,.8)); border:1.5px solid rgba(130,230,210,.7); color:#dcfff6; box-shadow:0 2px 10px rgba(0,0,0,.22); white-space:nowrap; }
+  #exploreBadge b{ color:#ffe27a; font-weight:900; }
+  #exploreBadge.pop{ animation:parryPop .4s cubic-bezier(.2,.8,.3,1.25); }
+  #camBtn.pop{ animation:parryPop .35s cubic-bezier(.2,.8,.3,1.25); }
+  #v14Summary{ display:flex; flex-wrap:wrap; gap:6px 12px; margin:0 0 10px; padding:8px 12px; border-radius:12px; background:rgba(20,46,64,.55); border:1px solid rgba(130,230,210,.4); font-family:'Jua','Pretendard',sans-serif; font-size:12.5px; color:#dff8f2; }
+  #v14Summary b{ color:#ffe27a; }
   #riposteHint{
     display:none; align-items:center; gap:5px; margin-top:3px;
     font-family:'Jua','Pretendard',sans-serif; font-size:14px; line-height:1.1; letter-spacing:.5px;
@@ -571,8 +588,10 @@
     <div class="barRow"><span class="bi">⚡</span><div class="bar" id="staminaBar"><div class="fill" id="staminaFill"></div></div></div>
     <div class="barRow"><span class="bi">✦</span><div class="bar" id="manaBar"><div class="fill" id="manaFill"></div></div></div>
     <div id="parryBadge"><span class="pbIcon">⚔️</span><span id="parryCount">방어 ×0</span><span id="parryStreak"></span></div>
+    <div id="guardCd" title="방어 패링 쿨다운 1.0초"><span class="gcdIcon">⚔️</span><div class="gcdBar"><div id="guardCdFill"></div></div><span id="guardCdTxt"></span></div>
     <div id="riposteHint"><span>⚔️</span><span>반격 찬스! 지금 공격!</span></div>
     <div id="spBadge" title="스킬 트리 열기 (T · Tab)"><span class="spIcon">💎</span><span id="spCount">0</span><span class="spLabel">바람의 결정</span><span class="spHint">T 스킬</span></div>
+    <div id="exploreBadge" title="던전 진입로 탐험 발견 — 눌러서 탐험 일지 열기 (B)"><span>🧭</span><span>탐험 발견 <b id="exploreCount">0</b>/<span id="exploreTotal">0</span></span></div>
   </div>
 
   <div id="hudRight">
@@ -585,6 +604,7 @@
       <button class="hudBtn" id="journalBtn" aria-label="탐험 일지" title="📖 탐험 일지 (B)">📖</button>
       <button class="hudBtn" id="skillBtn" aria-label="스킬 트리 (T·Tab)" title="스킬 트리 (T · Tab)">🌟<i id="skillDot">!</i></button>
       <button class="hudBtn hudPreset" id="presetBtn" aria-label="조작 프리셋 전환 (현재: 할로우 나이트 식)" title="조작 프리셋: 할로우 나이트 식 (눌러서 전환)">⌨️<span id="presetBtnLabel">방향키</span></button>
+      <button class="hudBtn" id="camBtn" aria-label="카메라 회전 (I · O 회전 / P 초기화)" title="카메라 회전 — 현재 기본 (I · O 회전 / P 초기화 / 📷 버튼)">📷</button>
       <button class="hudBtn" id="touchBtn" aria-label="가상 조이스틱·버튼 표시" title="가상 조이스틱/버튼 (터치 UI)">🎮</button>
       <button class="hudBtn" id="soundBtn" aria-label="음악 켜기/끄기">🔊</button>
     </div>
@@ -609,7 +629,7 @@
     <button class="tbtn skill" id="btnWave" aria-label="초승달 검기"><span class="sic">🌙</span><span class="slk">🔒</span><em>검기</em><span class="tcd"></span></button>
     <button class="tbtn skill" id="btnWhirl" aria-label="폭풍 회전 참격"><span class="sic">🌪️</span><span class="slk">🔒</span><em>회전</em><span class="tcd"></span></button>
     <button class="tbtn skill" id="btnSlam" aria-label="천공 낙하 강타"><span class="sic">☄️</span><span class="slk">🔒</span><em>낙하</em><span class="tcd"></span></button>
-    <button class="tbtn small" id="btnGuard" aria-label="검으로 막기(가드)"><span>⚔️</span><em>방어</em></button>
+    <button class="tbtn small" id="btnGuard" aria-label="검으로 막기(가드)"><span>⚔️</span><em>방어</em><span class="tcd"></span></button>
     <button class="tbtn small" id="btnMagic" aria-label="마법"><span>✨</span><em>마법</em></button>
     <button class="tbtn small" id="btnRoll" aria-label="구르기"><span>🌀</span><em>구르기</em></button>
     <button class="tbtn small" id="btnHeal" aria-label="힐"><span>💚</span><em>힐</em></button>
@@ -634,7 +654,7 @@
   <div id="cineSub"></div>
   <div id="npcDialog" class="hidden"><div class="dHead"><span id="dialogName"></span><span id="dialogRole"></span></div><div id="dialogText"></div><button id="dialogBtn">계속 (D)</button></div>
   <div id="awakenModal" class="hidden"><div id="awakenIcon">⚡</div><div id="awakenName"></div><div id="awakenDesc"></div><div id="awakenSrc"></div><button id="awakenBtn">계속</button></div>
-  <div id="keyHints">이동 ↑↓←→ · 점프·활공 Z·Space · 공격·클래시 X · 구르기·대시 C · 방어 V · 힐 A · 마법 S · 상호작용 D · 스킬 Q·W·E·R (1~4) · 스킬트리 T·Tab · 지도 M · 일지 B · 요정 G</div>
+  <div id="keyHints">이동 ↑↓←→ · 점프·활공 Z·Space · 공격·클래시 X · 구르기·대시 C · 방어 V · 힐 A · 마법 S · 상호작용 D · 스킬 Q·W·E·R (1~4) · 스킬트리 T·Tab · 지도 M · 일지 B · 요정 G · 카메라 I·O·P</div>
   <div id="hurtFlash"></div>
   <div id="parryFlash"></div>
   <div id="healFlash"></div>
