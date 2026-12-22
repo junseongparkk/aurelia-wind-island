@@ -261,3 +261,20 @@ CLOCK  ( 385,-180)  r104 y3.2   warp( 335,-157) gate( 310.5,-145.7) arena 15.4  
 ### 8. 스토리 & 📖 탐험 일지
 - 주인공: 폭풍에 떠밀려온 기억 잃은 여행자 = 몰락한 아우렐리아 성기사단의 마지막 후계자(봉인의 계승자). 타이틀·프롤로그·촌장 첫 대화 반영.
 - NPC 8명·보스 8명·지역 10곳 사연(총 27개)을 NPC 대화·보스 조우/정화·지역 탐험으로 해금, HUD 📖(B) 일지 모달에 기록. NPC 대화창은 NPC에게서 5.5u 이상 멀어지면 자동 닫힘.
+
+
+## v13 — Wind Road, Guide Fairy & Boss Seals
+
+**Camera.** The fixed camera offset is now `(-8, 20, 20)` (screen forward `(8,0,-20)`), so the spawn at `START (0, 17.4)` looks straight down the South Gate → bridge → fork route. Horizontal half-width is 7.8.
+
+**First route (central island).**
+- **South Gate (남문)** at `(0, 10.66)` — marble pillars flanking the widened plaza-rim gap (±2.05), wooden lintel and hanging sign; two lantern orbs and pennants.
+- **Bridge** `x∈[-1.075, 1.075], z∈[3.4, 11.0]` — side rail colliders above creek level. Creek boulders flank both banks so the creek no longer bypasses the bridge.
+- **Fork plaza** at `(0, 2.2)` (paved disc, brass ring, two compass rays) — west branch to the Forgotten Ruins (new stone-slab paving `(0.4,1.9)→(-5,1.5)→(-11.3,-7.3)`), east branch = existing stone road to the Citadel / Star Altar.
+- **Signposts**: `(-4.3, 0.9)` 「← 고대 유적 · 수정 협곡」, `(4.6, 0.6)`「별빛 제단 · 등대 성채 →」, `(-4.2, 11.6)`「남문 · 등대 성채 가는 길」.
+- **Leading lines**: lanterns at the fork and along the road; 7 wind pennants; 33 flowing rune rings along the paving (gate → fork → citadel road → star-altar path → west branch); soft light pillars at the South Gate, fork, Citadel gate `(42.5,-33.5)`, Ruins `(-12,-8)` and Star Altar approach `(14,-50.5)`.
+- **Obstacles** (all mesh + collider 1:1): 25 new boulders (creek blockades, fork wedge, west/east road flanks, plaza rim), 5 broken stone walls (3-block segments with box colliders), 12 trees in four groves.
+
+**Boss seals (GATE_ZONES).** 7 sanctum dungeons at the antechamber entrance (`r−0.2`, sky `r−2.8`), plus Lighthouse Citadel (`BOSS_ROOM.citadel` gate, radius 13.0) and Star Altar (`BOSS_ROOM.arena` ring gate, ringR 9.9). Each zone has 3 guardians (dungeon corridors: guardian + slime + guardian, placed on valid floor; sky: three sky guardians on the main floating platform; citadel: road to the gate; arena: north approach) and 3 lanterns. `progress.guardKills` / `progress.gates` (SAVE_VERSION 13) persist the state.
+
+**Balance.** `getKbScale(e)`: slime 1.0 · wolf 0.65 · guardian 0.65 (elite 0.45) · named 0.40 · boss 0.16. Guard parry power 16 → 6.5. Ranged hits use force 0. Clash: base stagger 0.04 s, boss 0.03 s, no clash mana gain, hit-stop 0.16 s.

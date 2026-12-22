@@ -42,7 +42,7 @@ const stats = { parries: 0, streak: 0, bestStreak: 0, counters: 0, guards: 0, re
 /* ------------------------------ v12: progression (Hollow-Knight style slow growth), wind crystals & skill tree ------------------------------ */
 const SAVE_KEYS = ['aurelia_v4_meta', 'aurelia_v4_skills', 'aurelia_v4_warps', 'aurelia_v4_steles', 'aurelia_v4_chests', 'aurelia_v4_bosses', 'aurelia_v4_named'];
 const JOURNAL_KEY = 'aurelia_v6_journal';
-const SAVE_VERSION = 12;
+const SAVE_VERSION = 13;
 /* v12: 레벨/경험치 시스템 완전 제거 — 레벨·XP·SP 필드는 없다.
    유일한 성장 경로: ① 보스 처치 유물 각성 ② 탐험 중 찾는 태고의 결정·성소 상자 ③ 바람의 결정(shards)을 묵직하게 모아 천천히 여는 스킬·검 연마 */
 function freshProgress() {
@@ -51,6 +51,7 @@ function freshProgress() {
     skills: {}, warps: { meadow: true }, steles: {}, chests: {}, bosses: {}, named: {},
     abilities: { dash: false, glider: false, doubleJump: false },
     sealTier: 0, relics: {}, dchests: {}, crystals: {}, crystalCount: 0,
+    guardKills: {}, gates: {},   /* v13: 던전 수호 몹 처치 기록 + 열린 보스방 봉인 게이트 */
     seenPrologue: false, endingShown: false, journal: {}
   };
 }
@@ -99,6 +100,7 @@ function relicOwned(id) {
     progress.abilities = Object.assign({ dash: false, glider: false, doubleJump: false }, meta.abilities || {});
     progress.sealTier = meta.sealTier | 0; progress.relics = meta.relics || {}; progress.dchests = meta.dchests || {};
     progress.crystals = meta.crystals || {}; progress.crystalCount = meta.crystalCount | 0;
+    progress.guardKills = meta.guardKills || {}; progress.gates = meta.gates || {};
     progress.seenPrologue = !!meta.seenPrologue; progress.endingShown = !!meta.endingShown;
     try { const jr = localStorage.getItem(JOURNAL_KEY); progress.journal = jr ? JSON.parse(jr) : {}; } catch (e) { progress.journal = {}; }
     /* mid-run v6 세이브 보정: 보스/정예 격파 기록에서 봉인 단계·유물을 되살린다 */
@@ -116,6 +118,7 @@ function saveProgressSoon() {
         maxHpBonus: progress.maxHpBonus, atkBonus: progress.atkBonus, abilities: progress.abilities,
         sealTier: progress.sealTier, relics: progress.relics, dchests: progress.dchests,
         crystals: progress.crystals, crystalCount: progress.crystalCount,
+        guardKills: progress.guardKills, gates: progress.gates,
         seenPrologue: progress.seenPrologue, endingShown: progress.endingShown
       }));
       localStorage.setItem(SAVE_KEYS[1], JSON.stringify(progress.skills));
@@ -144,10 +147,10 @@ const SKILL_TREES = [
     { id: 'b5', name: '성광 메테오 [액티브]', icon: '🌠', desc: '[{skill4Long}] 하늘에서 성광 운석을 소환해 광역 폭발 (52 피해 · 기절). 검술 투자만큼 위력과 폭발 범위 증가', cost: 64, req: 'b4' }
   ] },
   { id: 'ward', name: '방어·클래시', icon: '🗡️', nodes: [
-    { id: 'p1', name: '굳건한 검격', icon: '⚔️', desc: '검으로 막기({guard}) 스태미나 소모 -25% · 막기 무피해 판정 +0.10초 · ⚔️ 칼로 막기 성공 시 마나 +4 · ⚔️ 칼날 클래시 성공 시 마나 +8 (기본은 둘 다 보상 없음 — p1부터 마나 회수 개방)', cost: 12 },
-    { id: 'p2', name: '칼날 클래시 [진화]', icon: '⚔️', desc: '칼날 클래시 적 경직 +0.06초 · 반사 피해 +50% · ✈️ 공중 패링 보강: 공중 방어({guard})·칼날 클래시({attack}) 성공 시 짧은 히트스톱 + 체공 + 소폭 재도약(vy 6.5 · 이중 도약 리셋) — 공중 방어·점프 패링 자체는 처음부터 가능', cost: 20, req: 'p1' },
+    { id: 'p1', name: '굳건한 검격', icon: '⚔️', desc: '검으로 막기({guard}) 스태미나 소모 -25% · 막기 무피해 판정 +0.10초 · ⚔️ 칼로 막기 성공 시 마나 +4 (칼날 클래시는 공격 1회 무피해로 씹기 전용 — 추가 보상 없음)', cost: 12 },
+    { id: 'p2', name: '칼날 클래시 [진화]', icon: '⚔️', desc: '칼날 클래시 적 경직 +0.02초 · 반사 피해 +50% · ✈️ 공중 패링 보강: 공중 방어({guard})·칼날 클래시({attack}) 성공 시 짧은 히트스톱 + 체공 + 소폭 재도약(vy 4.6 · 이중 도약 리셋) — 공중 방어·점프 패링 자체는 처음부터 가능', cost: 20, req: 'p1' },
     { id: 'p3', name: '반사 충격파', icon: '💫', desc: '칼날 클래시 성공 시 주변 황금 충격파 발동 · 투사체 반사 피해 +100%', cost: 32, req: 'p2' },
-    { id: 'p4', name: '수호자의 분노', icon: '⚡', desc: '칼날 클래시 경직 +0.08초 · 적 처치 흡혈 +1 → +2 HP · 스턴된 적에게 주는 피해 +25% · 반사 피해 +50% · 액티브 스킬 스턴 +0.8초', cost: 48, req: 'p3' }
+    { id: 'p4', name: '수호자의 분노', icon: '⚡', desc: '칼날 클래시 경직 +0.03초 · 적 처치 흡혈 +1 → +2 HP · 스턴된 적에게 주는 피해 +25% · 반사 피해 +50% · 액티브 스킬 스턴 +0.8초', cost: 48, req: 'p3' }
   ] },
   { id: 'wind', name: '기동·생존', icon: '🌬️', nodes: [
     { id: 'm1', name: '바람의 체력', icon: '❤️', desc: '최대 체력 +8 · 최대 스태미나 +25', cost: 12 },
@@ -162,7 +165,7 @@ SKILL_TREES.forEach(function (t) { t.nodes.forEach(function (n) { n.tree = t.id;
 const SK = {
   atkMult: 1, rangeMult: 1, riposteMult: 1, parryWindow: 0.26, guardCostMult: 1, parryShock: false, clashShock: false,
   reflectMult: 1, stunBonus: 0, stunDmgMult: 1, lifestealRiposte: 2, lifestealKill: 1,
-  parryManaGain: 0, guardManaGain: 0, clashManaGain: 0, clashStagger: 0.22, riposteUnlocked: false, airParry: false,
+  parryManaGain: 0, guardManaGain: 0, clashManaGain: 0, clashStagger: 0.04, riposteUnlocked: false, airParry: false,
   healAmt: 10, healCd: 0.9, healCost: 35, glideSpeed: 11, glideLift: 1, glideStamina: 1,
   waveUnlocked: false, waveTriple: false, waveMult: 1, whirlUnlocked: false, slamUnlocked: false, starUnlocked: false, activeCdMult: 1,
   bladePts: 0, wardPts: 0, windPts: 0
@@ -196,13 +199,13 @@ function recalcStats(noHeal) {
   SK.guardCostMult = 1 - (hasSkill('p1') ? 0.25 : 0);
   SK.parryManaGain = 0;                                   /* v9: 전용 방어는 기본 보상 없음 */
   SK.guardManaGain = hasSkill('p1') ? 4 : 0;              /* p1: 방어 성공 시 마나 +4 */
-  SK.clashManaGain = hasSkill('p1') ? 8 : 0;              /* p1: 칼날 클래시 성공 시 마나 +8 */
+  SK.clashManaGain = 0;                                   /* v13: 칼날 클래시 베네핏 축소 — 마나 회복 제거 (공격 1회 무피해로 씹기 전용) */
   SK.riposteUnlocked = false;                              /* v9: 자동 반격 일섬 제거 — 후속타는 플레이어가 직접 */
   /* v8/v9/v11: 공중 패링 보강(SK.airParry) — 공중 방어·공중 클래시 자체는 처음부터 기본 해금이고, 이 플래그는 체공·소폭 재도약·이중 도약 리셋 보너스에만 쓰인다 */
   SK.airParry = hasSkill('p2') || hasSkill('p3') || hasSkill('p4') || !!progress.abilities.doubleJump || !!progress.relics.arkas || !!progress.relics.kraken || !!progress.relics.sky;
   SK.parryShock = false;                                   /* v9: 전용 방어에는 충격파 없음 */
   SK.clashShock = hasSkill('p3');                          /* p3: 칼날 클래시 성공 시 황금 충격파 */
-  SK.clashStagger = 0.22 + (hasSkill('p2') ? 0.06 : 0) + (hasSkill('p4') ? 0.08 : 0);
+  SK.clashStagger = 0.04 + (hasSkill('p2') ? 0.02 : 0) + (hasSkill('p4') ? 0.03 : 0);   /* v13: 기본 경직 최소화(0.22 → 0.04), 후반 스킬은 소폭만 */
   SK.reflectMult = 1 + (hasSkill('p2') ? 0.5 : 0) + (hasSkill('p3') ? 1.0 : 0) + (hasSkill('p4') ? 0.5 : 0);
   SK.stunBonus = hasSkill('p4') ? 0.8 : 0;
   SK.stunDmgMult = hasSkill('p4') ? 1.25 : 1;
@@ -270,7 +273,7 @@ const FOG_COLOR = 0xc4e6ff;
 scene.fog = new THREE.Fog(FOG_COLOR, 66, 205);
 
 const camera = new THREE.PerspectiveCamera(32, 1, 0.5, 1400);
-const CAM_OFF = new THREE.Vector3(14, 17.5, 14);
+const CAM_OFF = new THREE.Vector3(-8, 20, 20);   /* v13: 스폰 정면(남문 → 다리 → 갈림길 → 등대 성채 길)이 한눈에 보이도록 남향으로 조정 */
 camera.position.set(0 + 14, 14, 15.5 + 20);
 
 const hemi = new THREE.HemisphereLight(0xcfe8ff, 0x5fa85c, 0.37);
@@ -530,6 +533,8 @@ function mergeGeos(list) {
 const RUINS = { x: -12, z: -8, r: 7.5 };
 const ARENA = { x: 14, z: -60, r: 9.1 };   // v7: 별빛 제단을 마을에서 멀리(남쪽 구릉)로 이격 — 시작하자마자 보스가 코앞에 보이지 않게
 const SPAWN = { x: 0, z: 23.5 };   /* v8: 중앙 광장 중심(확장 마을) */
+/* v13: 플레이어 시작/부활 지점 — 광장 중심에서 남문(첫 출구) 바로 앞으로. 스폰 정면에 남문 아치 → 다리 → 갈림길이 보인다 */
+const START = { x: 0, z: 17.4 };
 const BRIDGE_Z = 7.2;
 const ISLAND = { cx: 0, cz: 0, R: 104 };   /* v8: 마을 확장(반경 54)에 맞춰 섬 반경 84→104 */
 /* v8: 월드 매크로 확장 계수 — 7개 바이옴·통로·결계·워프·비석·결정·수호자·경계·안개지도를 비례 확장 */
@@ -1148,11 +1153,19 @@ function clampWorld(pos, R) {
 function clampIsland(pos, R) { clampWorld(pos, R === undefined ? WORLD.walkR : R); }
 
 /* static colliders (spatial-hashed for the 26x larger world)
-   v8: circle colliders + oriented box (OBB) colliders so walls/corners match the rendered meshes exactly;
-       every collider is registered in every grid cell its bounding circle touches; push-out iterates to settle corners; */
+   v13: single-source collision solver. Every solid the hero can touch registers ONE collider whose footprint and
+   height match its rendered mesh 1:1 (see the addCollider / addBoxCollider call right beside each builder).
+   Guarantees: (1) no tunneling — moves are split into substeps ≤ 0.4 × hero radius; (2) no sticking — up to 8
+   relaxation passes per substep, recomputing the grid cell each pass; (3) no "buried in a wall" state — if the body
+   is ever found overlapping (teleport, stacked obstacles, numeric corner), it is pushed out to the nearest free spot. */
 const colliders = [];
 const collGrid = new Map();
 const COLL_CELL = 24;
+const COLL_ITERS = 8;              /* v13: relaxation passes per substep (was 4) */
+const COLL_SUB_K = 0.4;            /* v13: substep length ≤ 0.4 × radius (anti-tunnel) */
+const COLL_MAX_SUB = 96;           /* v13: upper bound of substeps per move (dt-spike safe) */
+const COLL_EPS = 0.002;
+let _collFromX = 0, _collFromZ = 0;
 function _collInsert(c, x, z, br) {
   const x0 = Math.floor((x - br) / COLL_CELL), x1 = Math.floor((x + br) / COLL_CELL);
   const z0 = Math.floor((z - br) / COLL_CELL), z1 = Math.floor((z + br) / COLL_CELL);
@@ -1163,9 +1176,9 @@ function _collInsert(c, x, z, br) {
   }
 }
 function addCollider(x, z, r, yMin, yMax) {
-  const c = { x: x, z: z, r: r, off: false, yMin: yMin, yMax: yMax };
+  const c = { x: x, z: z, r: Math.max(0.02, r), off: false, yMin: yMin, yMax: yMax };
   colliders.push(c);
-  _collInsert(c, x, z, r);
+  _collInsert(c, x, z, c.r);
   return c;
 }
 /* oriented box collider: half extents hw (local X) × hd (local Z), rotation.y = rot (same value as the mesh) */
@@ -1176,19 +1189,38 @@ function addBoxCollider(x, z, hw, hd, rot, yMin, yMax) {
   _collInsert(c, x, z, c.r);
   return c;
 }
+/* v13: height gate honours BOTH bounds (v12 only checked when yMin was set, so a yMax-only collider like the plaza
+   rim guard silently ignored its own height and a yMin-only wall blocked forever) */
+function _collActive(c, y) {
+  if (c.yMin !== undefined && y < c.yMin) return false;
+  if (c.yMax !== undefined && y > c.yMax) return false;
+  return true;
+}
+function _forNearColliders(x, z, fn) {
+  const cx = Math.floor(x / COLL_CELL), cz = Math.floor(z / COLL_CELL);
+  for (let gx = cx - 1; gx <= cx + 1; gx++) for (let gz = cz - 1; gz <= cz + 1; gz++) {
+    const arr = collGrid.get(gx * 8192 + gz + 4096); if (!arr) continue;
+    for (let i = 0; i < arr.length; i++) { const c = arr[i]; if (!c.off) fn(c); }
+  }
+}
 function _resolveOneCollider(pos, rad, c) {
-  if (c.yMin !== undefined && (pos.y < c.yMin || pos.y > c.yMax)) return false;
+  if (!_collActive(c, pos.y)) return false;
   if (!c.box) {
     const dx = pos.x - c.x, dz = pos.z - c.z;
     const min = rad + c.r;
     const d2 = dx * dx + dz * dz;
-    if (d2 < min * min && d2 > 1e-9) {
-      const d = Math.sqrt(d2);
-      const push = (min - d);
-      pos.x += dx / d * push; pos.z += dz / d * push;
+    if (d2 >= min * min) return false;
+    if (d2 <= 1e-8) {
+      /* exact centre: eject back along the incoming direction (deterministic) */
+      let fx = _collFromX - pos.x, fz = _collFromZ - pos.z; const fl = Math.hypot(fx, fz);
+      if (fl > 1e-6) { fx /= fl; fz /= fl; } else { fx = 1; fz = 0; }
+      pos.x = c.x + fx * (min + COLL_EPS); pos.z = c.z + fz * (min + COLL_EPS);
       return true;
     }
-    return false;
+    const d = Math.sqrt(d2);
+    const push = (min - d) + COLL_EPS;
+    pos.x += dx / d * push; pos.z += dz / d * push;
+    return true;
   }
   /* OBB: push the player circle out of the box (closest point → smooth corner slide) */
   const dx = pos.x - c.x, dz = pos.z - c.z;
@@ -1199,7 +1231,7 @@ function _resolveOneCollider(pos, rad, c) {
   if (d2 > 1e-10) {
     if (d2 >= rad * rad) return false;
     const d = Math.sqrt(d2);
-    const push = rad - d;
+    const push = (rad - d) + COLL_EPS;
     nx /= d; nz /= d;
     pos.x += (nx * c.cs + nz * c.sn) * push;
     pos.z += (-nx * c.sn + nz * c.cs) * push;
@@ -1208,36 +1240,73 @@ function _resolveOneCollider(pos, rad, c) {
   /* centre is inside the box: eject through the nearest face */
   const px = c.hw - Math.abs(lx), pz = c.hd - Math.abs(lz);
   let ex = 0, ez = 0;
-  if (px < pz) ex = (lx >= 0 ? 1 : -1) * (px + rad);
-  else ez = (lz >= 0 ? 1 : -1) * (pz + rad);
+  if (px < pz) ex = (lx >= 0 ? 1 : -1) * (px + rad + COLL_EPS);
+  else ez = (lz >= 0 ? 1 : -1) * (pz + rad + COLL_EPS);
   pos.x += ex * c.cs + ez * c.sn;
   pos.z += -ex * c.sn + ez * c.cs;
   return true;
 }
-function resolveColliders(pos, rad) {
-  const cx = Math.floor(pos.x / COLL_CELL), cz = Math.floor(pos.z / COLL_CELL);
-  for (let iter = 0; iter < 4; iter++) {
-    let moved = false;
-    for (let gx = cx - 1; gx <= cx + 1; gx++) for (let gz = cz - 1; gz <= cz + 1; gz++) {
-      const arr = collGrid.get(gx * 8192 + gz + 4096); if (!arr) continue;
-      for (let i = 0; i < arr.length; i++) {
-        const c = arr[i]; if (c.off) continue;
-        if (_resolveOneCollider(pos, rad, c)) moved = true;
-      }
+/* how deep the body at pos overlaps the nearest collider (0 = free) — the invariant every v13 test checks */
+function colliderPenetration(pos, rad) {
+  let worst = 0;
+  _forNearColliders(pos.x, pos.z, function (c) {
+    if (!_collActive(c, pos.y)) return;
+    let depth;
+    if (!c.box) depth = rad + c.r - Math.hypot(pos.x - c.x, pos.z - c.z);
+    else {
+      const dx = pos.x - c.x, dz = pos.z - c.z;
+      const lx = dx * c.cs - dz * c.sn, lz = dx * c.sn + dz * c.cs;
+      const qx = Math.max(-c.hw, Math.min(c.hw, lx)), qz = Math.max(-c.hd, Math.min(c.hd, lz));
+      const nx = lx - qx, nz = lz - qz;
+      if (nx === 0 && nz === 0) depth = rad + Math.min(c.hw - Math.abs(lx), c.hd - Math.abs(lz));
+      else depth = rad - Math.hypot(nx, nz);
     }
-    if (!moved) break;
-  }
+    if (depth > worst) worst = depth;
+  });
+  return worst;
 }
-/* swept move: subdivide a long horizontal step (dash / roll / knockback / glide) so it can never tunnel through a wall,
-   carrying each push-out forward so the body slides along walls and around corners instead of sticking */
+/* v13 safety net: nearest free spot around pos (spiral ring sample), used when relaxation alone cannot resolve
+   a stacked corner or when the body was placed inside a collider (teleport / spawn / knockback) */
+function ejectFromColliders(pos, rad) {
+  const ox = pos.x, oz = pos.z, y = pos.y;
+  for (let ring = 1; ring <= 16; ring++) {
+    const R0 = ring * 0.2;
+    const NQ = ring < 3 ? 8 : 16;
+    for (let q = 0; q < NQ; q++) {
+      const a = (q / NQ) * TAU + (ring % 2) * (Math.PI / NQ);
+      const tx = ox + Math.cos(a) * R0, tz = oz + Math.sin(a) * R0;
+      if (colliderPenetration({ x: tx, y: y, z: tz }, rad) <= COLL_EPS) { pos.x = tx; pos.z = tz; return true; }
+    }
+  }
+  if (colliderPenetration({ x: _collFromX, y: y, z: _collFromZ }, rad) <= COLL_EPS) { pos.x = _collFromX; pos.z = _collFromZ; return true; }
+  return false;
+}
+function resolveColliders(pos, rad) {
+  let hitAny = false;
+  for (let iter = 0; iter < COLL_ITERS; iter++) {
+    let moved = false;
+    _forNearColliders(pos.x, pos.z, function (c) { if (_resolveOneCollider(pos, rad, c)) moved = true; });
+    if (!moved) return;
+    hitAny = true;
+  }
+  /* still overlapping after the relaxation passes (dense corner / stacked obstacles): eject to the nearest free spot */
+  if (hitAny && colliderPenetration(pos, rad) > COLL_EPS) ejectFromColliders(pos, rad);
+}
+/* swept move: subdivide a long horizontal step (dash / roll / knockback / glide) into substeps of at most
+   0.4 × radius so it can never tunnel through a wall, carrying each push-out forward so the body slides along walls
+   and around corners instead of sticking. A body that starts inside a collider is ejected before the sweep. */
 function sweptColliders(pos, rad, fromX, fromZ) {
   const dx = pos.x - fromX, dz = pos.z - fromZ;
   const len = Math.hypot(dx, dz);
-  if (len <= rad * 0.5) { resolveColliders(pos, rad); return; }
-  const n = Math.min(12, Math.ceil(len / (rad * 0.5)));
+  _collFromX = fromX; _collFromZ = fromZ;
+  if (len < 1e-9) { resolveColliders(pos, rad); return; }
+  const step = Math.max(0.05, rad * COLL_SUB_K);
+  const n = Math.min(COLL_MAX_SUB, Math.max(1, Math.ceil(len / step)));
   pos.x = fromX; pos.z = fromZ;
+  if (colliderPenetration(pos, rad) > COLL_EPS) resolveColliders(pos, rad);
+  const sx = dx / n, sz = dz / n;
   for (let i = 1; i <= n; i++) {
-    pos.x += dx / n; pos.z += dz / n;
+    pos.x += sx; pos.z += sz;
     resolveColliders(pos, rad);
   }
 }
@@ -2057,7 +2126,7 @@ function floraBlocked(x, z, pad) {
     const sc = 0.7 + rng() * 1.5;
     let hex = 0x9daac6; if (dF < FROST.r) hex = rng() < 0.5 ? 0xbcd6ea : 0x8aa6c4; else if (dV < VOLCANO.r) hex = rng() < 0.5 ? 0x3a313c : 0x554455; else if (dS < SKY.r) hex = rng() < 0.5 ? 0xd6ddf0 : 0xa9b6d6;
     queueInst('rock', x, y + sc * 0.34, z, rng() * TAU, sc, sc * (0.7 + rng() * 0.3), sc * (0.85 + rng() * 0.25), hex, rng() * 0.5, rng() * 0.5);
-    addCollider(x, z, sc * 0.8);
+    addCollider(x, z, sc * 1.04);
     rp++;
   }
   const outerBush = LITE ? 80 : 210;
@@ -2095,7 +2164,7 @@ function floraBlocked(x, z, pad) {
     const h = 3.2 + rng() * 5.2, w = 0.8 + rng() * 1.1;
     const hex = rng() < 0.5 ? 0x9fe0ff : rng() < 0.5 ? 0xc9ecff : 0x7fcdf2;
     queueInst('ice', x, y + h * 0.42, z, rng() * TAU, w, h, w, hex, (rng() - 0.5) * 0.28, (rng() - 0.5) * 0.28);
-    addCollider(x, z, w * 0.55);
+    addCollider(x, z, w * 0.85);
     ip++;
   }
   /* volcano: obsidian spikes */
@@ -2112,7 +2181,7 @@ function floraBlocked(x, z, pad) {
     const h = 2.8 + rng() * 5.8, w = 0.7 + rng() * 1.0;
     const hex = rng() < 0.5 ? 0x1d1824 : rng() < 0.5 ? 0x2a2233 : 0x3a2630;
     queueInst('obsidian', x, y + h * 0.42, z, rng() * TAU, w, h, w, hex, (rng() - 0.5) * 0.35, (rng() - 0.5) * 0.35);
-    addCollider(x, z, w * 0.55);
+    addCollider(x, z, w * 0.85);
     op++;
   }
   /* v5: 심연 산호 해구 — glowing emerald/teal corals, sea plants & reef rocks */
@@ -2158,7 +2227,7 @@ function floraBlocked(x, z, pad) {
     const sc = 0.7 + rng() * 1.5;
     const hex = rng() < 0.5 ? 0x2f8f96 : rng() < 0.5 ? 0x3fb0a8 : 0x5fc8c0;
     queueInst('rock', x, y + sc * 0.3, z, rng() * TAU, sc, sc * (0.7 + rng() * 0.3), sc * (0.85 + rng() * 0.2), hex, rng() * 0.5, rng() * 0.5);
-    addCollider(x, z, sc * 0.8);
+    addCollider(x, z, sc * 1.04);
     crp++;
   }
   /* v5: 황금 사막 — cacti, desert scrub, palms around the oasis & sandstone rocks */
@@ -2174,7 +2243,7 @@ function floraBlocked(x, z, pad) {
     if (y < 0.4) continue;
     const sc = 0.8 + rng() * 0.9;
     queueInst('cactus', x, y, z, rng() * TAU, sc, sc * (0.85 + rng() * 0.5), sc, rng() < 0.5 ? 0x4fa86a : 0x5fb87a);
-    addCollider(x, z, 0.42 * sc);
+    addCollider(x, z, 0.55 * sc);
     ccp++;
   }
   for (let k = 0; k < 18; k++) {
@@ -2213,7 +2282,7 @@ function floraBlocked(x, z, pad) {
     const sc = 0.7 + rng() * 1.7;
     const hex = rng() < 0.5 ? 0xd9b97a : rng() < 0.5 ? 0xc49a5e : 0xe8cf9a;
     queueInst('rock', x, y + sc * 0.3, z, rng() * TAU, sc, sc * (0.7 + rng() * 0.3), sc * (0.85 + rng() * 0.2), hex, rng() * 0.5, rng() * 0.5);
-    addCollider(x, z, sc * 0.8);
+    addCollider(x, z, sc * 1.04);
     drp++;
   }
   /* v5: 형광 버섯 환상숲 — giant glowing mushrooms + ground shroom clusters */
@@ -2262,7 +2331,7 @@ function floraBlocked(x, z, pad) {
     const ry = rng() * TAU;
     if (standing) {
       queueInst('gearS', x, y + sc * 0.95, z, ry, sc, sc, sc, brassPal[Math.floor(rng() * brassPal.length)], (rng() - 0.5) * 0.24);
-      addCollider(x, z, sc * 0.8);
+      addCollider(x, z, sc * 0.95);
     } else {
       queueInst('gearS', x, y + 0.16 * sc, z, ry, sc * 1.1, sc * 1.1, sc, brassPal[Math.floor(rng() * brassPal.length)], -Math.PI / 2, 0);
     }
@@ -2280,7 +2349,7 @@ function floraBlocked(x, z, pad) {
     const sc = 0.7 + rng() * 1.5;
     const hex = rng() < 0.5 ? 0xb08a4a : rng() < 0.5 ? 0x8a7a5c : 0xc9a25e;
     queueInst('rock', x, y + sc * 0.3, z, rng() * TAU, sc, sc * (0.7 + rng() * 0.3), sc * (0.85 + rng() * 0.2), hex, rng() * 0.5, rng() * 0.5);
-    addCollider(x, z, sc * 0.8);
+    addCollider(x, z, sc * 1.04);
     krp++;
   }
 })();
@@ -2290,7 +2359,8 @@ flushInstances();
 /* ------- rocks & bushes ------- */
 (function placeRocks() {
   const mat = toonMat(0x9daac6), mat2 = toonMat(0x8a97b4);
-  const spots = [[-5.5, 12.3, 1.0], [7.4, 13.2, 0.8], [-18.5, 6.5, 1.3], [16.5, 3.5, 1.0], [-22.5, -1.5, 1.1], [20.5, -5.5, 1.2], [3.5, -1.0, 0.7], [-3.8, -13.5, 1.1], [19.8, -10.2, 0.9], [-19.5, -15.5, 1.2], [23.5, 10.5, 1.25], [-24.5, 12.5, 1.1], [8.5, 25.5, 1.0], [-14.5, 22.5, 0.9],
+  /* v13: [7.4,13.2] rock (blocked the new 남문 게이트 passage) → [10.8,16.4] (flanks the gate east) */
+  const spots = [[-5.5, 12.3, 1.0], [10.8, 16.4, 0.85], [-18.5, 6.5, 1.3], [16.5, 3.5, 1.0], [-22.5, -1.5, 1.1], [20.5, -5.5, 1.2], [3.5, -1.0, 0.7], [-3.8, -13.5, 1.1], [19.8, -10.2, 0.9], [-19.5, -15.5, 1.2], [23.5, 10.5, 1.25], [-24.5, 12.5, 1.1], [8.5, 25.5, 1.0], [-14.5, 22.5, 0.9],
     [-44.5, 22.0, 1.2], [-38.0, 33.0, 1.15], [-64.0, 16.5, 1.3], [-70.5, 27.5, 1.25], [-50.0, 45.5, 1.2], [-41.5, 40.0, 1.0],
     [37.5, -34.5, 1.15], [45.0, -55.0, 1.2], [59.5, -35.0, 1.3], [64.5, -49.5, 1.2], [32.0, -49.0, 1.05], [54.0, -59.5, 1.1],
     [-26.0, -26.0, 1.2], [28.0, -24.0, 1.25], [44.0, 4.0, 1.1], [-44.0, -6.0, 1.15], [0.5, 44.0, 1.1], [-24.0, 48.0, 1.2], [26.0, 52.0, 1.15]];
@@ -2304,7 +2374,7 @@ flushInstances();
     m.rotation.set(i * 0.7, i * 1.9, i * 0.4);
     m.castShadow = true; m.receiveShadow = true;
     staticRoot.add(m);
-    addCollider(s[0], s[1], r * 0.85);
+    addCollider(s[0], s[1], r * 1.02);   /* v13: was r*0.85 → the hero's shoulder sank into big boulders */
   });
   // bushes
   const bMat = toonMat(0x4dba66), bMat2 = toonMat(0x40a363);
@@ -2326,6 +2396,9 @@ flushInstances();
 
 /* ------- bridge ------- */
 (function buildBridge() {
+  /* v13: side rails — the hero can no longer step sideways off the plank bridge (active above the creek only) */
+  addBoxCollider(-1.16, BRIDGE_Z, 0.07, 3.75, 0, 0.0, 8);
+  addBoxCollider(1.16, BRIDGE_Z, 0.07, 3.75, 0, 0.0, 8);
   const woodA = toonTexMat(0xd29a62, 'wood', 1), woodB = toonTexMat(0xc08650, 'wood', 1), woodDark = toonTexMat(0x96623a, 'wood', 1), ropeM = toonMat(0xead9b0);
   const N = 14, len = 7.6, half = 3.8;
   for (let i = 0; i < N; i++) {
@@ -2648,11 +2721,13 @@ const potGeo = (function () {
     const sc = 1.6 + rng() * 1.5;
     const m = new THREE.Mesh(new THREE.DodecahedronGeometry(sc, 0), i % 3 === 0 ? rockC : i % 3 === 1 ? rockA : rockB);
     m.position.set(x, floorY(x, z) + sc * 0.52, z);
-    m.scale.set(1.1 + rng() * 0.4, 1.3 + rng() * 0.9, 1.0 + rng() * 0.3);
+    const tsx = 1.1 + rng() * 0.4, tsy = 1.3 + rng() * 0.9, tsz = 1.0 + rng() * 0.3;
+    m.scale.set(tsx, tsy, tsz);
     m.rotation.set(rng() * TAU, rng() * TAU, rng() * TAU * 0.2);
     m.castShadow = true; m.receiveShadow = true;
     staticRoot.add(m);
-    addCollider(x, z, sc * 0.78);
+    /* v13: the hero used to walk ~2 m into these boulders (collider sc*0.78 vs scaled mesh radius up to sc*2.2) */
+    addCollider(x, z, sc * Math.max(tsx, tsz, tsy * 0.86) * 0.94);
   }
   // giant matrix crystal spires
   const spireMatA = toonMat(0x63cdf5, { emissive: 0x1185c4, emissiveIntensity: 0.5 });
@@ -2694,6 +2769,7 @@ const potGeo = (function () {
     const h = 0.8 + rng() * 1.0;
     m.scale.set(0.9, h * 1.5, 0.9); m.position.set(x, floorY(x, z) + h * 0.45, z);
     m.rotation.set((rng() - 0.5) * 0.4, rng() * TAU, (rng() - 0.5) * 0.4); m.castShadow = true; staticRoot.add(m);
+    addCollider(x, z, 0.36);   /* v13: floor crystal shards block like low rocks */
   }
 })();
 
@@ -2993,7 +3069,9 @@ function makeSignPost(x, z, ry, lines, w) {
   const board = new THREE.Mesh(new THREE.BoxGeometry(1.9, 0.78, 0.1), [toonMat(0x8a5c34), toonMat(0x8a5c34), toonMat(0x8a5c34), toonMat(0x8a5c34), new THREE.MeshBasicMaterial({ map: tx }), new THREE.MeshBasicMaterial({ map: tx })]);
   board.position.y = 1.95; board.castShadow = true; g.add(board);
   staticRoot.add(g);
-  addCollider(x, z, 0.25);
+  /* v13: the board is 1.9 × 0.78 at head height — cover the whole post+board footprint (was a r=0.25 circle) */
+  addBoxCollider(x, z, 0.99, 0.12, ry || 0);
+  addCollider(x, z, 0.26);
   return g;
 }
 (function buildVillage() {
@@ -3025,7 +3103,7 @@ function makeSignPost(x, z, ry, lines, w) {
       const tx = VILLAGE.spawnX + ex * (rimR + 0.15), tz = VILLAGE.spawnZ + ez * (rimR + 0.15);
       if (terrainMeshH(tx, tz) > 0.065 - 0.30) continue;          /* ground nearly flush with the plaza → free to walk off */
       const gx = VILLAGE.spawnX + ex * (rimR + 0.17), gz = VILLAGE.spawnZ + ez * (rimR + 0.17);
-      if (Math.abs(gx - VILLAGE.spawnX) < 1.30 && gz < VILLAGE.spawnZ) continue;   /* south gap: creek bridge entrance */
+      if (Math.abs(gx - VILLAGE.spawnX) < 2.05 && gz < VILLAGE.spawnZ) continue;   /* v13: south gap widened to fit the 남문 게이트 (pillars at ±2.35) */
       addCollider(gx, gz, 0.05, undefined, 0.9);      /* only at kerb height: a jump (apex > 0.9) can still hop over the rim, gliding above passes free */
     }
   }
@@ -3147,12 +3225,15 @@ function makeSignPost(x, z, ry, lines, w) {
       if (pathDist(x, z) < 3.4) continue;
       const y = floorY(x, z);
       const post = new THREE.Mesh(new THREE.BoxGeometry(0.18, 1.0, 0.18), postM); post.position.set(x, y + 0.5, z); post.rotation.y = -a; post.castShadow = true; staticRoot.add(post);
+      addCollider(x, z, 0.2);
       if (k % 2 === 0) {
         const a2 = (k + 1) / 46 * TAU, deg2 = a2 * 180 / Math.PI;
         if (Math.abs(deg2 - 270) < 16 || Math.abs(deg2 - 345) < 12 || Math.abs(deg2 - 195) < 12 || Math.abs(deg2 - 90) < 10) continue;
         const x2 = VILLAGE.x + Math.cos(a2) * rr, z2 = VILLAGE.z + Math.sin(a2) * rr;
         const len = Math.hypot(x2 - x, z2 - z);
         const rail = new THREE.Mesh(new THREE.BoxGeometry(len, 0.1, 0.08), postM); rail.position.set((x + x2) / 2, y + 0.72, (z + z2) / 2); rail.rotation.y = -Math.atan2(z2 - z, x2 - x); staticRoot.add(rail);
+        /* v13: fence rail collider — the fence now truly encloses the village (only the 4 gaps are open) */
+        addBoxCollider((x + x2) / 2, (z + z2) / 2, len / 2 + 0.05, 0.14, -Math.atan2(z2 - z, x2 - x), y - 0.3, y + 1.15);
       }
     }
     /* flower beds around plaza rim */
@@ -3244,6 +3325,7 @@ function makeSignPost(x, z, ry, lines, w) {
       const px2 = dx + Math.cos(a2) * 8.45, pz2 = dz + Math.sin(a2) * 8.45;
       const len = Math.hypot(px2 - px, pz2 - pz);
       const rail = new THREE.Mesh(new THREE.BoxGeometry(len, 0.1, 0.09), railM); rail.position.set((px + px2) / 2, dy + 0.86, (pz + pz2) / 2); rail.rotation.y = -Math.atan2(pz2 - pz, px2 - px); staticRoot.add(rail);
+      addBoxCollider((px + px2) / 2, (pz + pz2) / 2, len / 2 + 0.05, 0.14, -Math.atan2(pz2 - pz, px2 - px));   /* v13: palisade rail collider (posts alone left 2 m gaps) */
     }
     /* weapon rack + banners + camp brazier */
     const rack = new THREE.Group(); rack.position.set(dx, dy, dz - 5.6); staticRoot.add(rack);
@@ -3349,6 +3431,378 @@ function makeSignPost(x, z, ry, lines, w) {
     }
   });
 })();
+
+/* ============================================================================
+   v13: 「바람의 길」 — 첫 출구(남문) · 갈림길 · 판석 대로 · 유도 랜턴/깃발/룬/빛기둥 + 바위·석벽·나무 장애물
+   (1) 스폰 정면(남쪽)에 첫 목표(남문 → 다리 → 갈림길 → 별빛 제단 / 등대 성채)가 한눈에 들어오게
+   (2) 열린 평원을 바위 군락 · 무너진 석벽 · 나무 군락 · 깃발로 회랑화해 "선택지 있는 갈림길"을 만들고
+   (3) 새 장애물은 모두 mesh 와 1:1 로 맞는 collider 를 함께 등록한다 (v13Boulder / v13Wall / v13Tree). */
+const WINDROAD = { runes: [], flags: [], beams: [] };
+(function buildWindroad() {
+  const rockMats = [toonMat(0x8e97b8), toonMat(0x7c86a8), toonMat(0xa3adc9)];
+  function boulder(x, z, r, tint) {
+    const y = floorY(x, z), t = tint || 0;
+    const m = new THREE.Mesh(new THREE.DodecahedronGeometry(r, 0), rockMats[t % rockMats.length]);
+    m.position.set(x, y + r * 0.42, z);
+    m.scale.set(1, 0.78 + (t % 3) * 0.12, 0.92 + (t % 2) * 0.12);
+    m.rotation.set(0.22, (x * 1.7 + z * 0.9) % 6.28, 0.16);
+    m.castShadow = true; m.receiveShadow = true; staticRoot.add(m);
+    addCollider(x, z, r * 1.02);   /* 1:1 — covers the rendered dodecahedron at torso height */
+    return m;
+  }
+  function wall(x1, z1, x2, z2, o) {
+    o = o || {};
+    const dx = x2 - x1, dz = z2 - z1, len = Math.hypot(dx, dz), ang = Math.atan2(dz, dx);
+    const B = o.blocks || 3, hB = o.h || 1.3, thick = o.thick || 0.62;
+    const segL = len / B;
+    const mat = toonTexMat(o.color || 0xcfd6e6, 'stone', 1.6), matD = toonTexMat(o.dark || 0x9aa3bd, 'stone', 1.6);
+    for (let i = 0; i < B; i++) {
+      const t = (i + 0.5) / B, cx = x1 + dx * t, cz = z1 + dz * t;
+      const broken = i === 1 || i === B - 1;
+      const h = broken ? hB * 0.62 : hB + (i % 2 ? 0.12 : 0);
+      const w = segL * 0.9;
+      const y = floorY(cx, cz);
+      const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, thick), i % 2 ? matD : mat);
+      m.position.set(cx, y + h / 2 - 0.06, cz); m.rotation.y = -ang; m.rotation.z = (i ? 1 : -1) * 0.035;
+      m.castShadow = true; m.receiveShadow = true; staticRoot.add(m);
+      addBoxCollider(cx, cz, w / 2 + 0.02, thick / 2 + 0.02, -ang);
+    }
+  }
+  function tree(x, z, type, sc) {
+    const mat = new THREE.MeshToonMaterial({ vertexColors: true, gradientMap: GRAD });
+    applyTreeWind(mat, 0.05);
+    const m = new THREE.Mesh(treeGeoOf(type || 'round'), mat);
+    m.position.set(x, floorY(x, z) - 0.05, z); m.rotation.y = (x * 2.3 + z) % 6.28; m.scale.setScalar(sc);
+    m.castShadow = true; staticRoot.add(m);
+    addCollider(x, z, 0.55 * sc);
+  }
+  /* ---------- ① 남문 출구 아치 (스폰 정면 · 플라자 남쪽 rim) ---------- */
+  (function southGate() {
+    const z0 = 10.66;
+    const st = toonTexMat(0xe2e7f2, 'marbleTile', 1.5), stD = toonTexMat(0xaab2cc, 'stone', 1.5), wd = toonTexMat(0x8a5c34, 'wood', 1.5), gd = toonMat(0xffd86b, { emissive: 0x6b4a12, emissiveIntensity: 0.5 });
+    const gy = floorY(0, z0);
+    [-2.35, 2.35].forEach(function (x) {
+      const y = floorY(x, z0);
+      const pil = new THREE.Mesh(new THREE.BoxGeometry(0.66, 4.5, 0.66), st); pil.position.set(x, y + 2.25, z0); pil.castShadow = true; pil.receiveShadow = true; staticRoot.add(pil);
+      const base = new THREE.Mesh(new THREE.BoxGeometry(1.0, 0.55, 1.0), stD); base.position.set(x, y + 0.27, z0); base.receiveShadow = true; staticRoot.add(base);
+      const cap = new THREE.Mesh(new THREE.BoxGeometry(0.86, 0.3, 0.86), gd); cap.position.set(x, y + 4.62, z0); staticRoot.add(cap);
+      const orb = new THREE.Mesh(new THREE.OctahedronGeometry(0.24, 0), toonMat(0xfff0b0, { emissive: 0xffc84a, emissiveIntensity: 1.7 })); orb.position.set(x, y + 5.05, z0); staticRoot.add(orb);
+      const gl = glowSprite(0xffd27a, 2.6, 0.55); gl.position.set(x, y + 5.05, z0); staticRoot.add(gl);
+      VILLAGE_FX.lanterns.push({ mat: gl.material, base: 0.55, ph: x });
+      addBoxCollider(x, z0, 0.5, 0.5, 0);
+    });
+    const beam = new THREE.Mesh(new THREE.BoxGeometry(6.2, 0.42, 0.5), wd); beam.position.set(0, gy + 4.3, z0); beam.castShadow = true; staticRoot.add(beam);
+    const tx = makeSignTex(['남문', '등대 성채 · 별빛 제단'], '#7a4a2a', '#fff2d0', 512);
+    const sign = new THREE.Mesh(new THREE.BoxGeometry(4.4, 1.0, 0.14), [wd, wd, wd, wd, new THREE.MeshBasicMaterial({ map: tx }), new THREE.MeshBasicMaterial({ map: tx })]);
+    sign.position.set(0, gy + 5.1, z0); staticRoot.add(sign);
+  })();
+  /* ---------- ② 갈림길 원형 판석 광장 + 서쪽(고대 유적) 판석 대로 ---------- */
+  {
+    const fy = floorY(0, 2.2);
+    const disc = new THREE.Mesh(new THREE.CylinderGeometry(3.3, 3.38, 0.05, 30), toonTexMat(0xe4e6dc, 'marbleTile', 4));
+    disc.position.set(0, fy, 2.2); disc.receiveShadow = true; staticRoot.add(disc);
+    const ring = new THREE.Mesh(new THREE.RingGeometry(3.3, 3.62, 40), toonTexMat(0xd8c690, 'brass', 2, { emissive: 0x4a3608, emissiveIntensity: 0.3, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }));
+    ring.rotation.x = -Math.PI / 2; ring.position.set(0, fy + 0.045, 2.2); staticRoot.add(ring);
+    /* compass inlay pointing at the two branches */
+    for (let k = 0; k < 2; k++) {
+      const ray = new THREE.Mesh(new THREE.PlaneGeometry(0.22, 2.1), new THREE.MeshBasicMaterial({ color: 0xffe08a, transparent: true, opacity: 0.6, blending: THREE.AdditiveBlending, depthWrite: false, fog: false, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 }));
+      ray.rotation.x = -Math.PI / 2; ray.rotation.z = k ? 0.95 : -0.62;
+      ray.position.set(k ? 0.8 : -0.72, fy + 0.05, 0.62 + 2.2); staticRoot.add(ray);
+    }
+  }
+  function slabStrip(pts, width) {
+    const roadMat = toonTexMat(0xd2cdbd, 'stone', 1.4), roadMat2 = toonTexMat(0xc4bda9, 'stone', 1.4);
+    for (let i = 0; i < pts.length - 1; i++) {
+      const a = pts[i], b = pts[i + 1];
+      const segLen = Math.hypot(b[0] - a[0], b[1] - a[1]);
+      const sub = Math.max(1, Math.ceil(segLen / 0.95));
+      for (let k = 0; k < sub; k++) {
+        const tm = (k + 0.5) / sub;
+        const mx = a[0] + (b[0] - a[0]) * tm, mz = a[1] + (b[1] - a[1]) * tm;
+        const y = floorY(mx, mz);
+        const slab = new THREE.Mesh(new THREE.BoxGeometry(segLen / sub + 0.03, 0.08, width || 2.4), (i + k) % 2 ? roadMat : roadMat2);
+        slab.position.set(mx, y - 0.022, mz); slab.rotation.y = -Math.atan2(b[1] - a[1], b[0] - a[0]); slab.receiveShadow = true; staticRoot.add(slab);
+      }
+    }
+  }
+  /* west branch to the old ruins — the only branch without paving in v12 */
+  slabStrip([[0.4, 1.9], [-5.0, 1.5], [-11.3, -7.3]], 2.3);
+  /* ---------- ③ 유도 표지판 (갈림길 · 남문) ---------- */
+  makeSignPost(-4.3, 0.9, -0.55, ['← 고대 유적 · 수정 협곡'], 340);
+  makeSignPost(4.6, 0.6, 0.42, ['별빛 제단 · 등대 성채 →'], 360);
+  makeSignPost(-4.2, 11.6, -0.2, ['남문 · 등대 성채 가는 길'], 360);
+  /* ---------- ④ 랜턴 · 깃발 · 빛기둥 · 길 위의 룬 ---------- */
+  function flagPole(x, z, color, h) {
+    h = h || 3.7;
+    const y = floorY(x, z);
+    const g = new THREE.Group(); g.position.set(x, y, z); g.rotation.y = (x * 0.7 + z * 0.4) % 1.2 - 0.6;
+    const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.09, h, 6), toonTexMat(0x8a5e38, 'wood', 1)); pole.position.y = h / 2; pole.castShadow = true; g.add(pole);
+    const sh = new THREE.Shape(); sh.moveTo(0, 0); sh.lineTo(1.45, -0.26); sh.lineTo(0, -0.62); sh.lineTo(0.14, -0.31); sh.closePath();
+    const fm = new THREE.MeshBasicMaterial({ color: color || 0xffd86b, side: THREE.DoubleSide, transparent: true, opacity: 0.95, fog: false });
+    const fl = new THREE.Mesh(new THREE.ShapeGeometry(sh), fm); fl.position.set(0.06, h - 0.1, 0); g.add(fl);
+    const orb = new THREE.Mesh(new THREE.SphereGeometry(0.09, 8, 6), toonMat(0xfff0b0, { emissive: 0xffc84a, emissiveIntensity: 1.4 })); orb.position.y = h + 0.06; g.add(orb);
+    staticRoot.add(g);
+    addCollider(x, z, 0.2);
+    WINDROAD.flags.push({ mesh: fl, ph: x * 0.7 + z * 0.3 });
+  }
+  function lightBeam(x, z, color, h, r) {
+    const y = floorY(x, z);
+    const geo = new THREE.CylinderGeometry(r || 0.34, (r || 0.34) * 1.5, h || 10, 14, 1, true);
+    const mat = new THREE.MeshBasicMaterial({ color: color, transparent: true, opacity: 0.13, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, fog: false });
+    const m = new THREE.Mesh(geo, mat); m.position.set(x, y + (h || 10) / 2, z); m.renderOrder = 8; staticRoot.add(m);
+    WINDROAD.beams.push({ mat: mat, ph: x + z, base: 0.12 });
+    return m;
+  }
+  function rune(x, z, color) {
+    const y = floorY(x, z) + 0.05;
+    const m = new THREE.Mesh(new THREE.RingGeometry(0.34, 0.56, 18), new THREE.MeshBasicMaterial({ color: color || 0xffe08a, transparent: true, opacity: 0.3, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, fog: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 }));
+    m.rotation.x = -Math.PI / 2; m.position.set(x, y, z); m.renderOrder = 3; staticRoot.add(m);
+    WINDROAD.runes.push({ mat: m.material, ph: x + z });
+  }
+  /* lanterns flanking the fork and along the road to the citadel / star altar */
+  [[-4.4, 5.2, 0xffd27a], [4.6, 4.6, 0xffd27a], [30.6, -12.6, 0xffd27a], [17.0, -29.6, 0xffd27a], [16.9, -41.0, 0xffd27a], [17.2, -51.5, 0xffd27a], [12.0, -41.0, 0xffd27a], [11.4, -52.0, 0xffd27a]].forEach(function (q) { makeLanternPost(q[0], q[1], q[2]); });
+  /* wind pennants (leading lines) */
+  flagPole(-3.6, 10.0, 0xffd86b, 4.2); flagPole(3.9, 9.9, 0x7fe8ff, 4.2);
+  flagPole(-5.4, 4.0, 0xffd86b); flagPole(5.4, 3.6, 0x7fe8ff);
+  flagPole(17.0, -25.6, 0xffd86b); flagPole(12.9, -38.5, 0xffd86b); flagPole(34.9, -15.4, 0x7fe8ff);
+  /* soft light pillars at the landmarks of the first route */
+  lightBeam(0, 10.66, 0xffe08a, 12.5, 0.36);
+  lightBeam(0, 2.2, 0xffe08a, 9.5, 0.32);
+  lightBeam(42.5, -33.5, 0x9fe8ff, 17, 0.5);      /* 등대 성채 입구 */
+  lightBeam(-12, -8, 0xc9b0ff, 12, 0.42);         /* 고대 유적 */
+  lightBeam(14, -50.5, 0xffd86b, 12, 0.4);        /* 별빛 제단 길목 */
+  /* flowing runes along the first route (glow travels from the gate to the goal) */
+  (function () {
+    let t0 = 0;
+    const mains = [
+      [[0, 9.0], [0, 4.6]],
+      [[1.5, 2.4], [6.5, -1.2], [11.0, -4.4], [14.4, -6.9], [20.5, -11.3], [26.5, -15.7], [32.5, -20.8], [38.5, -27.3], [42.4, -33.0]],
+      [[-1.4, 2.2], [-5.0, 1.5], [-11.0, -7.0]]
+    ];
+    const arenaP = [[14.6, -8.0], [15.0, -24.0], [14.3, -40.0], [14.0, -49.5]];
+    function along(pts, step) {
+      for (let i = 0; i < pts.length - 1; i++) {
+        const a = pts[i], b = pts[i + 1], L = Math.hypot(b[0] - a[0], b[1] - a[1]);
+        const n = Math.max(1, Math.round(L / step));
+        for (let k = 0; k < n; k++) { const f = k / n; rune(a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f); }
+      }
+    }
+    mains.forEach(function (m, i) { along(m, i === 1 ? 3.4 : 2.6); });
+    along(arenaP, 4.2);
+  })();
+  /* ---------- ⑤ 장애물: 바위 군락 · 무너진 석벽 · 나무 군락 (모두 1:1 collider) ---------- */
+  const boulders = [
+    /* 다리 양쪽 개울을 막는 바위들 — 개울로 우회하지 못하고 다리로만 건너게 */
+    [-2.9, 6.6, 1.25], [-4.7, 7.0, 1.0], [-6.4, 7.5, 0.85], [2.9, 8.5, 1.3], [4.8, 8.8, 1.0], [6.5, 9.1, 0.85],
+    /* 갈림길 Y자 쐐기 바위 */
+    [0.9, -3.4, 1.0], [2.3, -5.6, 1.1], [-0.8, -6.2, 0.9],
+    /* 서쪽 갈래(고대 유적) 길가 */
+    [-1.8, -1.6, 1.0], [-9.2, 1.8, 1.0],
+    /* 동쪽 대로(등대 성채·별빛 제단) 길가 */
+    [7.4, -6.1, 1.05], [10.6, -8.6, 1.1], [21.4, -16.4, 1.1], [27.2, -21.0, 1.1], [34.2, -17.5, 1.05], [37.1, -31.6, 1.05],
+    [11.2, -20.6, 1.05], [18.2, -16.6, 1.05], [10.9, -36.5, 1.05], [18.2, -36.7, 1.05], [10.8, -45.5, 1.05], [18.0, -45.7, 1.05],
+    /* 광장 남동/남서 rim */
+    [9.6, 19.6, 0.9], [-9.8, 18.2, 0.9]
+  ];
+  boulders.forEach(function (b, i) { boulder(b[0], b[1], b[2], i); });
+  /* 무너진 석벽 — 길 양옆을 따라 회랑을 만드는 낮은 벽 (점프로 넘을 수는 있음) */
+  wall(-4.6, 4.6, -7.4, 3.7, { blocks: 3 });
+  wall(-1.0, -9.0, -3.6, -12.0, { blocks: 2, h: 1.15 });
+  wall(21.4, -14.4, 23.6, -17.6, { blocks: 2, h: 1.2 });
+  wall(9.2, -29.4, 9.8, -33.0, { blocks: 3 });
+  wall(22.2, -19.6, 25.2, -22.8, { blocks: 3, h: 1.2 });
+  /* 나무 군락 (4곳) */
+  [['round', -21.5, -15.5, 0.95], ['pine', -23.4, -17.6, 0.9], ['blossom', -20.2, -18.4, 0.9],
+   ['pine', 28.2, -28.4, 1.0], ['round', 30.6, -30.2, 0.95], ['round', 26.2, -30.8, 0.9],
+   ['round', 3.0, -32.4, 0.95], ['pine', 5.4, -34.6, 0.95], ['blossom', 1.4, -35.4, 0.9],
+   ['pine', -9.6, -22.6, 1.0], ['round', -7.4, -24.8, 0.95], ['round', -11.8, -24.6, 0.9]].forEach(function (t) { tree(t[1], t[2], t[0], t[3]); });
+  /* animation: flags flutter, runes flow, light pillars breathe */
+  animators.push(function (t) {
+    for (let i = 0; i < WINDROAD.flags.length; i++) { const f = WINDROAD.flags[i]; f.mesh.rotation.y = Math.sin(t * 2.6 + f.ph) * 0.34 + 0.22; f.mesh.scale.x = 0.92 + Math.sin(t * 3.4 + f.ph) * 0.1; }
+    for (let i = 0; i < WINDROAD.runes.length; i++) { const r = WINDROAD.runes[i]; r.mat.opacity = 0.12 + 0.36 * Math.max(0, Math.sin(t * 2.3 - (r.ph + i) * 0.28)); }
+    for (let i = 0; i < WINDROAD.beams.length; i++) { const b = WINDROAD.beams[i]; b.mat.opacity = b.base * (0.82 + 0.3 * Math.sin(t * 1.8 + b.ph)); }
+  });
+})();
+
+/* ============================================================================
+   v13: 길잡이 요정 「루미」 — 왼쪽 어깨 옆을 맴돌며 다음 목표 쪽으로 앞서 날아 길을 안내한다
+   · 평소: 어깨 뒤편에서 부드럽게 따라다니며 목표 방향으로 살짝 기울어짐 (청백 코어 + 황금 고리 + 날개 + 빛가루)
+   · 길 잃음(7.5초 동안 목표에 가까워지지 않음 · 제자리) 또는 수동 호출(G · 🧚 버튼): 2.6초간 목표 방향으로
+     앞서 날며 빛가루 궤적 + 한 줄 안내
+   · 보스전 · NPC 대화 중: 뒤로 물러나 조용히 대기 (안내 없음)
+   ============================================================================ */
+const FAIRY = {
+  group: null, core: null, shell: null, glow: null, wingL: null, wingR: null, ring: null,
+  pos: new THREE.Vector3(), sm: new THREE.Vector3(), yaw: 0,
+  leadT: 0, leadDur: 2.6, leadDir: new THREE.Vector3(0, 0, -1), leadKey: '',
+  wanderT: 0, bestDist: 1e9, lastKey: '', cd: 0, trailT: 0, quiet: false
+};
+const _fairyTgt = new THREE.Vector3(0, 0, 0);
+(function buildFairy() {
+  const F = FAIRY;
+  const g = new THREE.Group();
+  /* v13: 밝은 낮 광장에서도 형태가 보이게 — 가산(Additive) 발광은 얇게, 날개·고리는 일반 블렌딩의 진한 하늘빛/금색으로 */
+  F.core = new THREE.Mesh(new THREE.OctahedronGeometry(0.12, 0), new THREE.MeshBasicMaterial({ color: 0xfff2b8, fog: false }));
+  g.add(F.core);
+  F.shell = new THREE.Mesh(new THREE.SphereGeometry(0.2, 12, 9), new THREE.MeshBasicMaterial({ color: 0x8fd8ff, transparent: true, opacity: 0.35, depthWrite: false, fog: false }));
+  g.add(F.shell);
+  F.glow = glowSprite(0x9fe8ff, 1.05, 0.4); g.add(F.glow);
+  const ws = new THREE.Shape();
+  ws.moveTo(0, 0); ws.bezierCurveTo(0.16, 0.24, 0.56, 0.42, 0.66, 0.16); ws.bezierCurveTo(0.7, -0.08, 0.34, -0.18, 0, -0.06); ws.closePath();
+  const wg = new THREE.ShapeGeometry(ws);
+  const wm = new THREE.MeshBasicMaterial({ color: 0x8fe0ff, transparent: true, opacity: 0.92, side: THREE.DoubleSide, depthWrite: false, fog: false });
+  F.wingL = new THREE.Mesh(wg, wm); F.wingL.position.set(0.05, 0.02, 0); F.wingL.scale.set(-1.15, 1.15, 1); g.add(F.wingL);
+  F.wingR = new THREE.Mesh(wg, wm); F.wingR.position.set(-0.05, 0.02, 0); F.wingR.scale.set(1.15, 1.15, 1); g.add(F.wingR);
+  F.ring = new THREE.Mesh(new THREE.TorusGeometry(0.29, 0.035, 5, 22), new THREE.MeshBasicMaterial({ color: 0xffc94a, transparent: true, opacity: 0.9, depthWrite: false, fog: false }));
+  F.ring.rotation.x = Math.PI / 2.15; g.add(F.ring);
+  g.visible = false; scene.add(g);
+  F.group = g;
+  F.pos.set(START.x, 2.2, START.z + 0.5); F.sm.copy(F.pos);
+})();
+const fairyHintEl = document.getElementById('fairyHint'), fairyHintTextEl = document.getElementById('fairyHintText'), gateBadgeEl = document.getElementById('gateBadge');
+let fairyHintTimer = null;
+function showFairyHint(text, dur) {
+  if (!fairyHintEl) return;
+  if (fairyHintTextEl) fairyHintTextEl.textContent = '🧚 ' + text;
+  fairyHintEl.classList.add('show');
+  if (fairyHintTimer) clearTimeout(fairyHintTimer);
+  fairyHintTimer = setTimeout(function () { fairyHintEl.classList.remove('show'); }, (dur || 3.0) * 1000);
+}
+/* 다음 목표 후보 — 현재 봉인 단계(tier)에서 아직 정화하지 못한 보스들 (우선순위 순) */
+const FAIRY_BOSSES = [
+  { key: 'baldran', tier: 0, gate: 'citadel', x: 56, z: -50, guardHint: '남문 밖! 등대 성채로 가는 길목의 수호 몹부터 쓰러뜨려!', gateHint: '성채 결계가 열렸어 — 안으로 들어가!', bossHint: '성채 안의 정예 기사 발드란을 쓰러뜨려!', done: function () { return !!(progress.named['등대 성채의 정예 기사 · 발드란'] || progress.bosses.arkas); } },
+  { key: 'arkas', tier: 0, gate: 'arena', x: ARENA.x, z: ARENA.z, guardHint: '별빛 제단으로 가는 길의 수호 몹부터!', gateHint: '별빛 제단 결계가 열렸어 — 제단으로!', bossHint: '별빛 제단의 고대 기사 아르카스를 깨워!', done: function () { return !!progress.bosses.arkas; } },
+  { key: 'frost', tier: 1, gate: 'frost', x: FROST.x, z: FROST.z, guardHint: '서리봉 성소 입구! 수호 몹부터 쓰러뜨려!', gateHint: '서리봉 봉인이 풀렸어 — 성소 안으로!', bossHint: '서리봉 성소의 라그니르를 쓰러뜨려!', done: function () { return !!progress.bosses.frost; } },
+  { key: 'kraken', tier: 1, gate: 'coral', x: CORAL.x, z: CORAL.z, guardHint: '심연 산호 해구 입구! 수호 몹부터!', gateHint: '해구 봉인이 풀렸어 — 안으로!', bossHint: '심연의 크라켄을 쓰러뜨려!', done: function () { return !!progress.bosses.kraken; } },
+  { key: 'lava', tier: 2, gate: 'volcano', x: VOLCANO.x, z: VOLCANO.z, guardHint: '잿빛 화산 입구! 수호 몹부터!', gateHint: '화산 봉인이 풀렸어 — 안으로!', bossHint: '화산의 주인을 쓰러뜨려!', done: function () { return !!progress.bosses.lava; } },
+  { key: 'sunlord', tier: 2, gate: 'desert', x: DESERT.x, z: DESERT.z, guardHint: '황금 사막 입구! 수호 몹부터!', gateHint: '사막 봉인이 풀렸어 — 안으로!', bossHint: '태양의 군주를 쓰러뜨려!', done: function () { return !!progress.bosses.sunlord; } },
+  { key: 'forestking', tier: 2, gate: 'mushroom', x: MUSH.x, z: MUSH.z, guardHint: '버섯 환상숲 입구! 수호 몹부터!', gateHint: '숲의 봉인이 풀렸어 — 안으로!', bossHint: '숲의 왕을 쓰러뜨려!', done: function () { return !!progress.bosses.forestking; } },
+  { key: 'sky', tier: 3, gate: 'sky', x: SKY.x, z: SKY.z, guardHint: '천공의 신전! 수호 몹부터!', gateHint: '천공 봉인이 풀렸어 — 신전으로!', bossHint: '천공의 주인을 쓰러뜨려!', done: function () { return !!progress.bosses.sky; } },
+  { key: 'automaton', tier: 3, gate: 'clock', x: CLOCK.x, z: CLOCK.z, guardHint: '고대 시계탑 입구! 수호 몹부터!', gateHint: '시계탑 봉인이 풀렸어 — 안으로!', bossHint: '시계탑의 자동인형을 쓰러뜨려!', done: function () { return !!progress.bosses.automaton; } }
+];
+/* 현재 다음 목표: [가장 가까운 살아 있는 수호 몹] → [봉인 게이트] → [보스] */
+function fairyGoal() {
+  if (!state.started) return null;
+  const tier = progress.sealTier | 0;
+  for (let i = 0; i < FAIRY_BOSSES.length; i++) {
+    const b = FAIRY_BOSSES[i];
+    if (b.tier !== tier || b.done()) continue;
+    const gz = gateZoneOf(b.gate);
+    if (gz && !gateCleared(gz)) {
+      let best = null, bd = 1e9;
+      for (let q = 0; q < gz.guards.length; q++) {
+        const e = gz.guards[q];
+        if (!e || progress.guardKills[gz.key + ':' + q]) continue;
+        const d = Math.hypot(P.pos.x - e.pos.x, P.pos.z - e.pos.z);
+        if (d < bd) { bd = d; best = e; }
+      }
+      if (best) return { key: b.key + ':guard', x: best.pos.x, z: best.pos.z, hint: b.guardHint, kind: 'guard', zone: gz, guard: best };
+      return { key: b.key + ':gate', x: gz.x, z: gz.z, hint: b.gateHint, kind: 'gate', zone: gz };
+    }
+    return { key: b.key + ':boss', x: b.x, z: b.z, hint: b.bossHint, kind: 'boss' };
+  }
+  return null;
+}
+function startFairyLead(g) {
+  if (!g) return;
+  const F = FAIRY;
+  const dx = g.x - P.pos.x, dz = g.z - P.pos.z, d = Math.hypot(dx, dz) || 1;
+  F.leadDir.set(dx / d, 0, dz / d);
+  F.leadT = F.leadDur; F.leadKey = g.key; F.cd = 9;
+  showFairyHint(g.hint, 3.2);
+  sfx('fairy');
+  spawnFxRing(new THREE.Vector3(F.pos.x, F.pos.y, F.pos.z), { color: 0xffe27a, r0: 0.25, r1: 2.1, dur: 0.34, yOff: 0, opacity: 0.85 });
+  spawnBurst(new THREE.Vector3(F.pos.x, F.pos.y, F.pos.z), 0xffe27a, 8, 3.0, { grav: -0.4, size: 1.0 });
+}
+function callFairyGuide() {
+  if (!state.started || P.state === 'dead' || isModalOpen()) return false;
+  const g = fairyGoal();
+  if (!g) { showFairyHint('지금은 모든 봉인이 열려 있어 — 자유롭게 다녀와!', 2.6); return false; }
+  startFairyLead(g);
+  return true;
+}
+function updateFairy(dt) {
+  const F = FAIRY;
+  if (!F.group) return;
+  if (!state.started || P.state === 'dead') { F.group.visible = false; return; }
+  F.group.visible = true;
+  const t = state.realTime;
+  if (F.cd > 0 && F.leadT <= 0) F.cd -= dt;
+  const g = fairyGoal();
+  const ab = state.activeBoss;
+  const bossFight = !!(ab && ab.alive && ab.awakeOnce && Math.hypot(P.pos.x - ab.pos.x, P.pos.z - ab.pos.z) < 46);
+  const quiet = bossFight || !!dialogOpen;
+  F.quiet = quiet;
+  /* --- 목표 추적 / 길 잃음 감지: 7.5초 동안 목표에 가까워지지 않거나 제자리면 자동으로 앞서 안내 --- */
+  if (g && g.key !== F.lastKey) { F.lastKey = g.key; F.bestDist = 1e9; F.wanderT = 0; }
+  if (g && !quiet) {
+    const d = Math.hypot(g.x - P.pos.x, g.z - P.pos.z);
+    const moving = Math.hypot(P.vel.x, P.vel.z) > 0.7 || !P.grounded || P.state === 'dash' || P.state === 'roll';
+    if (d < 3.6) { F.bestDist = Math.min(F.bestDist, d); F.wanderT = 0; }
+    else if (d < F.bestDist - 1.8) { F.bestDist = d; F.wanderT = 0; }
+    else {
+      F.wanderT += dt * (moving ? 1 : 1.4);
+      if (F.wanderT > 7.5 && F.cd <= 0 && F.leadT <= 0) { startFairyLead(g); F.wanderT = 0; }
+    }
+  } else if (quiet) { F.wanderT = 0; }
+  /* --- 목표 위치 --- */
+  const yw = P.yaw, fx = Math.sin(yw), fz = Math.cos(yw), lx = Math.cos(yw), lz = -Math.sin(yw);
+  let lead = false;
+  if (F.leadT > 0 && !quiet) {
+    lead = true;
+    F.leadT -= dt;
+    const k = clamp(1 - F.leadT / F.leadDur, 0, 1);
+    const reach = 1.5 + 5.4 * Math.sin(Math.PI * Math.min(1, k * 1.04));
+    _fairyTgt.set(P.pos.x + F.leadDir.x * reach, P.pos.y + 1.8 + Math.sin(k * Math.PI) * 0.85 + Math.sin(t * 5.2) * 0.07, P.pos.z + F.leadDir.z * reach);
+    F.trailT -= dt;
+    if (F.trailT <= 0) {
+      F.trailT = 0.028;
+      spawnP(F.pos.x + rand(-0.12, 0.12), F.pos.y + rand(-0.1, 0.1), F.pos.z + rand(-0.12, 0.12), rand(-0.3, 0.3), rand(0.05, 0.45), rand(-0.3, 0.3), rand(0.5, 0.95), rand(0.85, 1.55), Math.random() < 0.45 ? 0xffe27a : 0x9fe8ff, -0.02, 1.1, 0.92);
+    }
+    if (F.leadT <= 0) { F.leadT = 0; F.cd = 9; }
+  } else if (quiet) {
+    /* 보스전 · NPC 대화 중: 뒤로 물러나 조용히 대기 */
+    _fairyTgt.set(P.pos.x - fx * 1.5 + lx * 1.35, P.pos.y + 2.55, P.pos.z - fz * 1.5 + lz * 1.35);
+  } else {
+    /* 평소: 왼쪽 어깨 근처 + 다음 목표 방향으로 살짝 기울어짐 */
+    let ox = lx * 0.84 - fx * 0.2, oz = lz * 0.84 - fz * 0.2;
+    if (g) {
+      const gx = g.x - P.pos.x, gz = g.z - P.pos.z, gd = Math.hypot(gx, gz) || 1;
+      if (gd > 6) { ox += gx / gd * 0.6; oz += gz / gd * 0.6; }
+    }
+    _fairyTgt.set(P.pos.x + ox, P.pos.y + 2.05 + Math.sin(t * 2.6) * 0.06, P.pos.z + oz);
+    F.trailT -= dt;
+    if (F.trailT <= 0) {
+      F.trailT = 0.15;
+      spawnP(F.pos.x, F.pos.y - 0.05, F.pos.z, rand(-0.15, 0.15), rand(-0.25, 0.05), rand(-0.15, 0.15), rand(0.35, 0.6), rand(0.5, 0.85), Math.random() < 0.3 ? 0xffe6a0 : 0x9fe8ff, 0, 1.4, 0.6);
+    }
+  }
+  F.sm.lerp(_fairyTgt, 1 - Math.exp(-dt * (lead ? 7.2 : 4.2)));
+  const wantYaw = lead ? Math.atan2(F.leadDir.x, F.leadDir.z) : (g ? Math.atan2(g.x - P.pos.x, g.z - P.pos.z) : yw);
+  F.yaw += shortestAngle(wantYaw - F.yaw) * Math.min(1, dt * 5);
+  F.group.position.set(F.sm.x, F.sm.y + Math.sin(t * 3.4) * 0.05, F.sm.z);
+  F.group.rotation.y = F.yaw;
+  const flap = 0.45 + Math.sin(t * 24) * 0.45;
+  F.wingL.rotation.y = -flap; F.wingR.rotation.y = flap;
+  F.ring.rotation.z = t * 2.4;
+  const dim = quiet ? 0.3 : 1;
+  F.glow.material.opacity = ((quiet ? 0.22 : 0.4) + (lead ? 0.22 : 0) + Math.sin(t * 4.2) * 0.05);
+  F.glow.scale.setScalar(lead ? 1.55 : 1.05);
+  F.core.scale.setScalar(lead ? 1.35 : 1);
+  F.shell.material.opacity = (lead ? 0.45 : 0.35) * dim;
+  F.wingL.material.opacity = (lead ? 0.98 : 0.9) * (quiet ? 0.7 : 1);
+  F.group.scale.setScalar(quiet ? 0.9 : (lead ? 1.12 : 1));
+  F.pos.copy(F.group.position);
+}
+/* 스폰 직후 첫 안내 — 잠시 뒤 남문 너머 성채로 가는 길을 알려준다 */
+setTimeout(function () {
+  try {
+    if (state.started && progress.sealTier === 0 && !progress.bosses.arkas && !progress.named['등대 성채의 정예 기사 · 발드란']) {
+      const g = fairyGoal();
+      if (g) showFairyHint(g.hint + ' (길잡이 부르기: G · 🧚)', 5.5);
+    }
+  } catch (err) {}
+}, 4200);
 
 /* ============================================================================
    v6: 봉인 결계 (Zone Gating) — 반투명 마법 결계 + 잠긴 고대 관문
@@ -3747,25 +4201,31 @@ const BOSS_ROOM = { mood: 0, moodTarget: 0, citadel: null, arena: null, baldr: n
     const aeEng = !!ae && ae.alive && ae.state !== 'dormant' && ae.state !== 'wake' && Math.hypot(P.pos.x - ARENA.x, P.pos.z - ARENA.z) < 26;
     BOSS_ROOM.citadel.engaged = beEng; BOSS_ROOM.arena.engaged = aeEng;
     BOSS_ROOM.moodTarget = (beEng || aeEng) ? 1 : 0;
+    /* v13: 보스방 봉인 게이트 — 수호 몹을 다 잡기 전에는 gateLocked 로 닫혀 있다 (스폰 직후부터 닫힘) */
+    const lockCit = (function () { const gz = gateZoneOf('citadel'); return !!(gz && !gateCleared(gz)); })();
+    const lockAre = (function () { const gz = gateZoneOf('arena'); return !!(gz && !gateCleared(gz)); })();
+    const rmLocks = [lockCit, lockAre];
     for (let r = 0; r < rooms.length; r++) {
       const rm = rooms[r];
-      rm.closeK += ((rm.engaged ? 1 : 0) - rm.closeK) * Math.min(1, (dt || 0.016) * 4.5);
+      const locked = !!rmLocks[r];
+      rm.locked = locked;
+      rm.closeK += (((rm.engaged || locked) ? 1 : 0) - rm.closeK) * Math.min(1, (dt || 0.016) * 4.5);
       const k = rm.closeK;
       if (rm.gateCols && rm.gateCols.length) {
         const ringM = rm.gateG.userData.ringM, ringTop = rm.gateG.userData.ringTop;
-        ringM.material.opacity = 0.34 * k; ringTop.material.opacity = 0.9 * k;
+        ringM.material.opacity = (locked ? 0.3 : 0.34) * k; ringTop.material.opacity = 0.9 * k;
         ringM.visible = k > 0.01; ringTop.visible = k > 0.01; rm.gateG.visible = k > 0.01;
-        ringM.material.color.setHex(rm.engaged ? 0xff6a3c : 0xffc24a);
+        ringM.material.color.setHex(rm.engaged ? 0xff6a3c : (locked ? 0xff7a4a : 0xffc24a));
         const pd2 = Math.hypot(P.pos.x - rm.cfg.x, P.pos.z - rm.cfg.z);
-        const shut = k > 0.45 && Math.abs(pd2 - rm.cfg.ringR) > 1.2;
+        const shut = locked ? true : (k > 0.45 && Math.abs(pd2 - rm.cfg.ringR) > 1.2);
         for (let q = 0; q < rm.gateCols.length; q++) rm.gateCols[q].off = !shut;
       } else {
-        rm.gateMat.opacity = 0.5 * k; rm.goldMat.opacity = 0.95 * k; rm.gateGlow.material.opacity = 0.5 * k;
-        rm.gateMat.color.setHex(rm.engaged ? 0xff6a3c : 0xffc24a);
+        rm.gateMat.opacity = (locked ? 0.3 : 0.5) * k; rm.goldMat.opacity = 0.95 * k; rm.gateGlow.material.opacity = (locked && !rm.engaged ? 0.16 : 0.5) * k;   /* v13: 봉인 대기 중엔 과한 백광을 줄여 결계 문양·등불이 잘 보이게 */
+        rm.gateMat.color.setHex(rm.engaged ? 0xff6a3c : (locked ? 0xff7a4a : 0xffc24a));
         rm.gateG.visible = k > 0.01;
-        /* collider closes once the barrier is mostly shut and the hero is not standing inside it */
+        /* collider closes once the barrier is mostly shut and the hero is not standing inside it (or always, while sealed) */
         const pd = Math.hypot(P.pos.x - rm.gatePos[0], P.pos.z - rm.gatePos[1]);
-        rm.gateCol.off = !(k > 0.45 && pd > 1.5);
+        rm.gateCol.off = !(locked ? true : (k > 0.45 && pd > 1.5));
       }
     }
   });
@@ -5607,9 +6067,12 @@ function sfx(name) {
     case 'clash':
       /* v9: 칼날 클래시 — 두 강철이 맞부딪히는 묵직한 "챙!" (패링 틴 소리보다 낮고 두껍다) */
       noiseHit(0.03, 0.5, 6200, 2600, 'highpass', 1.4);
-      tone(1568, 1568, 0.42, 0.26, 'triangle'); tone(2349, 2349, 0.38, 0.18, 'sine', 0.004); tone(3520, 3520, 0.3, 0.12, 'sine', 0.008);
-      tone(1175, 1100, 0.46, 0.2, 'square', 0.006); noiseHit(0.09, 0.3, 5200, 1600, 'bandpass', 2.0, 0.012);
-      tone(130, 42, 0.24, 0.36, 'sine'); tone(740, 1180, 0.12, 0.1, 'triangle', 0.02); break;
+      /* v13: 청량한 금속 '팅' 성분을 더 밝고 길게 — 백금 교차 스파크에 맞는 고음 배음 3겹 */
+      tone(2349, 2349, 0.46, 0.2, 'sine', 0.004); tone(3520, 3520, 0.36, 0.14, 'sine', 0.008);
+      tone(4698, 4698, 0.34, 0.09, 'sine', 0.012); tone(5274, 5274, 0.3, 0.07, 'sine', 0.016);
+      tone(1568, 1568, 0.42, 0.24, 'triangle'); tone(1175, 1100, 0.46, 0.18, 'square', 0.006); noiseHit(0.09, 0.3, 5200, 1600, 'bandpass', 2.0, 0.012);
+      noiseHit(0.05, 0.2, 8200, 4200, 'highpass', 1.8, 0.01);
+      tone(130, 42, 0.22, 0.3, 'sine'); tone(740, 1180, 0.12, 0.09, 'triangle', 0.02); break;
     case 'parry':
       /* v7: bright, clean metallic "TING!" — sharp inharmonic bell partials over a tiny click transient + warm thump */
       noiseHit(0.028, 0.42, 7200, 3200, 'highpass', 1.6);
@@ -5641,6 +6104,7 @@ function sfx(name) {
     case 'sp': tone(880, 880, 0.1, 0.13, 'triangle'); tone(1175, 1175, 0.12, 0.12, 'triangle', 0.06); tone(1568, 1568, 0.2, 0.12, 'sine', 0.12); break;
     case 'open': tone(640, 880, 0.08, 0.08, 'triangle'); break;
     case 'unlock': [523, 784, 1047, 1568].forEach(function (f, i) { tone(f, f, 0.18, 0.13, 'triangle', i * 0.07); }); noiseHit(0.3, 0.08, 2000, 5000, 'bandpass', 0.7); break;
+    case 'fairy': tone(1318, 1568, 0.1, 0.07, 'sine'); tone(1760, 2093, 0.14, 0.06, 'triangle', 0.05); tone(2637, 2637, 0.22, 0.04, 'sine', 0.11); break;
     case 'bless': [523, 659, 784, 1047, 1319, 1568].forEach(function (f, i) { tone(f, f, 0.2, 0.13, 'triangle', i * 0.07); }); break;
     case 'warp': tone(260, 1200, 0.42, 0.16, 'sine'); noiseHit(0.5, 0.2, 600, 3200, 'bandpass', 0.6); [659, 880, 1319].forEach(function (f, i) { tone(f, f, 0.24, 0.12, 'triangle', 0.28 + i * 0.07); }); break;
     case 'bladewave': noiseHit(0.35, 0.28, 3200, 4200, 'bandpass', 1.0); tone(360, 980, 0.22, 0.16, 'sawtooth'); tone(1400, 2200, 0.2, 0.08, 'triangle', 0.03); break;
@@ -6006,6 +6470,7 @@ function returnToVillage(c) {
   const gx = VILLAGE.spawnX, gz = VILLAGE.spawnZ;
   spawnFxRing(new THREE.Vector3(P.pos.x, P.pos.y + 0.1, P.pos.z), { color: 0xffe08a, r0: 0.5, r1: 4.2, dur: 0.4, yOff: 1.0, opacity: 0.9 });
   P.pos.set(gx, floorY(gx, gz), gz); P.vel.set(0, 0, 0); P.vy = 0; P.grounded = true; P.invuln = Math.max(P.invuln, 1.6);
+  { _collFromX = gx; _collFromZ = gz; resolveColliders(P.pos, P.radius); if (colliderPenetration(P.pos, P.radius) > COLL_EPS) ejectFromColliders(P.pos, P.radius); }
   P.state = 'move'; P.stateT = 0; P.hazardT = 0;
   state.zone = null;
   updateWorldCullNow();
@@ -6215,6 +6680,7 @@ function warpTo(idx) {
   spawnBurst(new THREE.Vector3(P.pos.x, P.pos.y + 1.1, P.pos.z), 0xffe08a, 22, 6, { grav: 0, size: 1.4 });
   const gy = Math.max(floorAt(w.x + 1.9, w.z + 1.9, 999), -1.42);
   P.pos.set(w.x + 1.9, gy, w.z + 1.9); P.vel.set(0, 0, 0); P.vy = 0; P.grounded = true; P.gliding = false; P.airTime = 0;
+  { _collFromX = w.x + 1.9; _collFromZ = w.z + 1.9; resolveColliders(P.pos, P.radius); if (colliderPenetration(P.pos, P.radius) > COLL_EPS) ejectFromColliders(P.pos, P.radius); }
   P.state = 'move'; P.stateT = 0; P.invuln = Math.max(P.invuln, 1.0);
   camera.position.set(P.pos.x + CAM_OFF.x, P.pos.y + CAM_OFF.y, P.pos.z + CAM_OFF.z);
   camLook.set(P.pos.x, P.pos.y + 1.15, P.pos.z);
@@ -6928,6 +7394,7 @@ sdStarEl.addEventListener('click', function () { useActiveSkill(4); });
 sdDashEl.addEventListener('click', function () { doDash(); });
 spBadgeEl.addEventListener('click', function () { toggleSkillModal(); });
 mapBtnEl.addEventListener('click', function (e) { e.stopPropagation(); toggleMapModal(); });
+(function () { const fb = document.getElementById('fairyBtn'); if (fb) fb.addEventListener('click', function (e) { e.stopPropagation(); callFairyGuide(); }); })();
 skillBtnEl.addEventListener('click', function (e) { e.stopPropagation(); toggleSkillModal(); });
 mapCloseEl.addEventListener('click', function () { closeMapModal(); });
 skillCloseEl.addEventListener('click', function () { closeSkillModal(); });
@@ -6954,6 +7421,7 @@ window.addEventListener('keydown', function (e) {
   if (act === 'map') { toggleMapModal(); return; }
   if (act === 'journal') { toggleJournalModal(); return; }
   if (isModalOpen()) return;
+  if (e.code === 'KeyG') { callFairyGuide(); return; }   /* v13: 길잡이 요정 호출 (양 프리셋 공통 여유 키 G) */
   if (act === 'attack') doAttack();
   else if (act === 'guard') doGuard();
   else if (act === 'jump') doJump();
@@ -7105,10 +7573,10 @@ const heroRoot = hero.root;
 heroRoot.scale.setScalar(1.1);
 
 /* ------------------------------ player state ------------------------------ */
-const camForward = new THREE.Vector3(-1, 0, -1).normalize();
-const camRight = new THREE.Vector3(1, 0, -1).normalize();
+const camForward = new THREE.Vector3(8, 0, -20).normalize();   /* v13: CAM_OFF(-8,20,20) 기준 화면 위 방향 */
+const camRight = new THREE.Vector3(20, 0, 8).normalize();    /* v13: 화면 오른쪽 방향 */
 const P = {
-  pos: new THREE.Vector3(SPAWN.x, 0, SPAWN.z), vel: new THREE.Vector3(), yaw: Math.PI, targetYaw: Math.PI,
+  pos: new THREE.Vector3(START.x, 0, START.z), vel: new THREE.Vector3(), yaw: Math.PI, targetYaw: Math.PI,
   hp: 12, maxHp: 12, mana: 100, maxMana: 100, stamina: 100, maxStamina: 100,
   state: 'move', stateT: 0, attackStep: 0, attackHitDone: false, attackQueued: false, attackCd: 0, clashLockT: 0, comboStep: -1, comboReset: 0,
   rollDir: new THREE.Vector3(0, 0, -1), rollGhostT: 0, lunge: new THREE.Vector3(), invuln: 0, staminaDelay: 0,
@@ -7550,12 +8018,21 @@ function doRiposteHit() {
 }
 
 /* ------------------------------ sword guard & parry ------------------------------ */
+/* v13: 등급별 넉백 저항 배율 — 일반 잡몹은 크게 밀리고, 강한 상대일수록 덜 밀린다 (원거리 공격은 force=0 별도) */
+function getKbScale(e) {
+  if (!e) return 1;
+  if (e.kind === 'slime') return 1.0;
+  if (e.kind === 'wolf') return 0.65;
+  if (e.kind === 'boss') return 0.16;
+  if (e.kind === 'guardian') return e.named ? 0.4 : (e.elite ? 0.45 : 0.65);
+  return 0.65;
+}
 /* v11: 패링·칼날 클래시 공통 강한 넉백 — 맞아낸 몬스터(근접 몹·보스)를 뒤로 확 밀어내고 충격파 링·스파크를 터뜨린다 */
 function parryKnockback(e, power, fxColor) {
   if (!e || !e.alive || e.kind === 'dummy') return 0;
   const dx = e.pos.x - P.pos.x, dz = e.pos.z - P.pos.z, d = Math.hypot(dx, dz) || 1e-4;
   const nx = dx / d, nz = dz / d;
-  const kf = power * (e.kind === 'boss' ? 0.42 : 1);
+  const kf = power * getKbScale(e);   /* v13: 등급별 저항 배율 (보스 0.16 · 네임드 0.40 · 일반 0.65 · 슬라임 1.0) */
   e.kb.x += nx * kf; e.kb.z += nz * kf;
   /* v11: 충격파·파편 연출은 투자 단계(0~3)에 따라 커진다(은색·청백만, 불꽃 스파크 없음) */
   const u = combatUpgradeLevel();
@@ -7745,7 +8222,7 @@ function perfectParry(srcPos, dmg, kb, opts) {
       const reach = srcE.kind === 'boss' ? 8.5 : 6.5;
       if (sd <= reach) {
         stunEnemy(srcE, srcE.kind === 'boss' ? 0.42 : 0.55, P.pos);
-        parryKnockback(srcE, 16, 0xbfe4ff);   /* 은색·청백 충격파 + 강한 후방 밀어내기 (불꽃 스파크 없음 — 불꽃은 클래시 전용) */
+        parryKnockback(srcE, 6.5, 0xbfe4ff);   /* v13: 가드 패링 넉백 16 → 6.5 (약 40%) — 연출은 유지, 밀려나는 거리만 축소 */
         sfx('knock'); state.camShake = Math.max(state.camShake, 0.45);
         stats.parryKnockbacks = (stats.parryKnockbacks || 0) + 1;
       }
@@ -7780,11 +8257,11 @@ function perfectParry(srcPos, dmg, kb, opts) {
 }
 
 /* ------------------------------ v9: 칼날 클래시 (Hollow Knight 식 공격 맞받아치기) ------------------------------ */
-const CLASH_HITSTOP = 0.12;    /* 짧은 '챙!' 히트스톱 */
+const CLASH_HITSTOP = 0.16;    /* v13: 짧지만 묵직하게 느껴지는 히트스톱 (연출 강화) */
 const CLASH_LOCK = 0.8;        /* v12: 클래시 성공 직후 내부 쿨다운 0.8초 — X 연타로 연속 공격을 모두 무효화하는 꼼수 방지 */
 const CLASH_WINDOW = 0.10;     /* v12: 칼날 클래시 판정은 칼을 휘두르는 초반 핵심 프레임(약 0.10초)만 */
 const CLASH_AIR_WINDOW = 0.09;
-const CLASH_BOSS_STAGGER = 0.12;   /* v12: 보스는 튕김만 — 공격 1회를 겨우 튕겨내는 수준 */
+const CLASH_BOSS_STAGGER = 0.03;   /* v13: 보스는 사실상 경직 없이 공격 1회만 무피해로 튕겨낸다 */
 
 function spawnClashBurst(hitPos) {
   /* v9/v11: 칼날 클래시 — 백금/황금 십자 스파크(불꽃 스파크는 클래시 전용).
@@ -7792,7 +8269,7 @@ function spawnClashBurst(hitPos) {
   const u = combatUpgradeLevel();
   const yaw = P.yaw, fx = Math.sin(yaw), fz = Math.cos(yaw), cx = Math.cos(yaw), cz = -Math.sin(yaw);
   /* 십자 축(전후 · 좌우 · 상하)으로 곧게 뻗는 백금 광선 */
-  const rays = 2 + u * 2;                       /* 2 → 4 → 6 → 8 */
+  const rays = 4 + u * 2;                       /* v13: 4 → 6 → 8 → 10 (기본부터 화려하게) */
   for (let k = 0; k < rays; k++) {
     const s = (k % 2 ? 1 : -1) * (0.42 + k * 0.085 + u * 0.02);
     const col = (k % 3 === 0 && u >= 1) ? 0xffe27a : 0xf2f8ff;
@@ -7802,19 +8279,19 @@ function spawnClashBurst(hitPos) {
     if (u >= 2) spawnP(hitPos.x, hitPos.y, hitPos.z, 0, s * (14 + u * 3), 0, 0.2 + u * 0.02, 1.05 + u * 0.13, col, 0, 3.4, 1);
   }
   /* 대각선 황금 불꽃 + 백금 파편 (클래시 전용 불꽃 스파크) */
-  const diag = 3 + u * 4;                       /* 3 → 7 → 11 → 15 */
+  const diag = 8 + u * 4;                       /* v13: 8 → 12 → 16 → 20 */
   for (let i = 0; i < diag; i++) {
     const a = (i / diag) * TAU + 0.2;
     const sp = rand(3.5 + u * 1.2, 6.5 + u * 2.6);
     spawnP(hitPos.x, hitPos.y, hitPos.z, Math.cos(a) * sp, rand(-2.0, 2.6 + u * 0.6), Math.sin(a) * sp, rand(0.18 + u * 0.01, 0.32 + u * 0.04), rand(0.75 + u * 0.05, 1.25 + u * 0.12), i % 3 === 0 ? 0xffd45a : 0x9fdcff, 4.0, 3.0, 1);
   }
-  if (u >= 1) spawnBurst(hitPos, 0xffe27a, 4 + u * 4, 4.4 + u * 1.5, { grav: 0, size: 1.05 + u * 0.14 });
-  if (u >= 2) spawnBurst(hitPos, 0xffffff, 2 + u * 2, 3.2 + u * 0.9, { grav: 0, size: 1.0 + u * 0.1 });
+  spawnBurst(hitPos, 0xffe27a, 5 + u * 4, 4.6 + u * 1.5, { grav: 0, size: 1.05 + u * 0.14 });
+  spawnBurst(hitPos, 0xffffff, 4 + u * 2, 3.4 + u * 0.9, { grav: 0, size: 1.0 + u * 0.1 });
   /* 팽창 링 + 중앙 섬광 */
-  spawnFxRing(hitPos, { color: 0xffe27a, r0: 0.16, r1: 1.25 + u * 0.7, dur: 0.24 + u * 0.02, yOff: 0.0, opacity: 0.6 + u * 0.115 });
-  if (u >= 2) spawnFxRing(hitPos, { color: 0xf4fbff, r0: 0.12, r1: 1.0 + u * 0.35, dur: 0.2, yOff: 0.02, delay: 0.02, opacity: 0.85 });
-  spawnP(hitPos.x, hitPos.y, hitPos.z, 0, 0, 0, 0.16 + u * 0.012, 4.2 + u * 1.6, 0xffffff, 0, 0, 0.7 + u * 0.08);
-  if (u >= 3) spawnP(hitPos.x, hitPos.y, hitPos.z, 0, 0, 0, 0.14, 4.4, 0xffe9a8, 0, 0, 0.8);
+  spawnFxRing(hitPos, { color: 0xffe27a, r0: 0.16, r1: 1.8 + u * 0.7, dur: 0.26 + u * 0.02, yOff: 0.0, opacity: 0.7 + u * 0.1 });
+  spawnFxRing(hitPos, { color: 0xf4fbff, r0: 0.12, r1: 1.25 + u * 0.35, dur: 0.22, yOff: 0.02, delay: 0.02, opacity: 0.9 });
+  spawnP(hitPos.x, hitPos.y, hitPos.z, 0, 0, 0, 0.16 + u * 0.012, 5.2 + u * 1.6, 0xffffff, 0, 0, 0.75 + u * 0.08);
+  spawnP(hitPos.x, hitPos.y, hitPos.z, 0, 0, 0, 0.18, 5.6 + u * 1.2, 0xffe9a8, 0, 0, 0.7 + u * 0.06);
 }
 
 function playerSlashActive() {
@@ -7886,10 +8363,13 @@ function swordClash(srcPos, srcEnemy, opts) {
   if (opts.orb && opts.orb.alive) hitPos.set(opts.orb.pos.x, opts.orb.pos.y, opts.orb.pos.z);
   spawnClashBurst(hitPos);
   state.hitstop = Math.max(state.hitstop, CLASH_HITSTOP);
-  state.camShake = Math.max(state.camShake, 0.6);
-  state.camZoom = Math.min(0.24, state.camZoom + 0.12);
-  cameraPunch(srcPos ? new THREE.Vector3(P.pos.x - srcPos.x, 0, P.pos.z - srcPos.z) : new THREE.Vector3(Math.sin(P.yaw), 0, Math.cos(P.yaw)), 0.6);
+  state.camShake = Math.max(state.camShake, 0.8);
+  state.camZoom = Math.min(0.3, state.camZoom + 0.16);
+  cameraPunch(srcPos ? new THREE.Vector3(P.pos.x - srcPos.x, 0, P.pos.z - srcPos.z) : new THREE.Vector3(Math.sin(P.yaw), 0, Math.cos(P.yaw)), 0.85);
   sfx('clash'); flashParry();
+  /* v13: 클래시 전용 백금 십자 섬광 — 짧게 번쩍이는 2겹 스타 플래시 (원호 이펙트와 별개로 화면에서 확 터진다) */
+  spawnFxRing(new THREE.Vector3(hitPos.x, hitPos.y + 0.05, hitPos.z), { color: 0xf2f8ff, r0: 0.15, r1: 2.6, dur: 0.22, yOff: 0, opacity: 0.95 });
+  spawnFxRing(new THREE.Vector3(hitPos.x, hitPos.y + 0.05, hitPos.z), { color: 0xffe27a, r0: 0.1, r1: 1.7, dur: 0.28, yOff: 0.03, delay: 0.03, opacity: 0.9 });
   popup(airClash ? '공중 칼날 클래시!' : '칼날 클래시!', P.pos.clone().add(new THREE.Vector3(0, 2.25, 0)), 'parry');
   /* p1 성장 보상: 클래시 성공 시 마나 +8 (기본 0) */
   if (SK.clashManaGain > 0) {
@@ -7902,8 +8382,8 @@ function swordClash(srcPos, srcEnemy, opts) {
     /* v11: p2+/유물 보너스 — 짧은 히트스톱 + 체공 + 소폭 재도약(이중 도약 리셋) */
     P.state = 'move'; P.stateT = 0;
     P.grounded = false; P.gliding = false; P.airTime = 0; P.usedDoubleJump = false;
-    P.vy = Math.max(P.vy, 6.4);
-    P.airHangT = 0.32;
+    P.vy = Math.max(P.vy, 4.6);   /* v13: 공중 클래시 보강은 소폭만 (6.4 → 4.6) */
+    P.airHangT = 0.2;
     P.vel.multiplyScalar(0.2);
     state.hitstop = Math.max(state.hitstop, 0.16);
     P.invuln = Math.max(P.invuln, 0.55);
@@ -7915,11 +8395,11 @@ function swordClash(srcPos, srcEnemy, opts) {
     const d = Math.hypot(srcEnemy.pos.x - P.pos.x, srcEnemy.pos.z - P.pos.z);
     if (d <= clashReachOf(srcEnemy) + 0.15) {
       /* 짧은 경직 + 반동 (자동 보너스 대미지 없음 — 후속타는 플레이어가 직접). v12: 일반 몹 0.22s(스킬로 소폭 상승), 보스는 0.12s 튕김만 — 공격 1회만 겨우 튕겨낸다. 적을 밀어내지 않는다 */
-      const stagger = srcEnemy.kind === 'boss' ? CLASH_BOSS_STAGGER : (SK.clashStagger || 0.22);
+      const stagger = srcEnemy.kind === 'boss' ? CLASH_BOSS_STAGGER : (SK.clashStagger || 0.04);
       stunEnemy(srcEnemy, stagger, P.pos);
       if (progress.relics.frost) {
         /* ❄️ 서리 심장(유물): 클래시 시 적을 냉기로 조금 더 묶는다 (보스는 아주 짧게) */
-        srcEnemy.stunT += srcEnemy.kind === 'boss' ? 0.06 : 0.35;
+        srcEnemy.stunT += srcEnemy.kind === 'boss' ? 0.02 : 0.10;   /* v13: 유물 동결 경직도 소폭만 */
         spawnFxRing(new THREE.Vector3(srcEnemy.pos.x, srcEnemy.pos.y + 0.1, srcEnemy.pos.z), { color: 0x9fe0ff, r0: 0.4, r1: 3.0, dur: 0.32, yOff: 1.0, opacity: 0.9 });
         popup('❄️ 동결!', new THREE.Vector3(srcEnemy.pos.x, srcEnemy.pos.y + (srcEnemy.kind === 'boss' ? 4.2 : 2.6), srcEnemy.pos.z), 'parry');
       }
@@ -8019,7 +8499,7 @@ function damagePlayer(dmg, srcPos, kb, opts) {
       const en = enemies[i]; if (!en.alive || en.kind === 'dummy') continue;
       if (en.kind === 'boss' && (en.state === 'dormant' || en.state === 'wake')) continue;
       const dd = Math.hypot(en.pos.x - P.pos.x, en.pos.z - P.pos.z);
-      if (dd < 5.2) { const dn = new THREE.Vector3((en.pos.x - P.pos.x) / (dd || 1), 0, (en.pos.z - P.pos.z) / (dd || 1)); hitEnemy(en, Math.round(6 + (progress.atkBonus || 0) * 20 + (progress.swordLv || 0) * 2), dn, 8, false, {}); }
+      if (dd < 5.2) { const dn = new THREE.Vector3((en.pos.x - P.pos.x) / (dd || 1), 0, (en.pos.z - P.pos.z) / (dd || 1)); hitEnemy(en, Math.round(6 + (progress.atkBonus || 0) * 20 + (progress.swordLv || 0) * 2), dn, 0, false, {});   /* v13: 원거리 넉백 0 */ }
     }
   }
   hideSlashes();
@@ -8057,7 +8537,7 @@ function parryShockwave() {
     const dx = e.pos.x - P.pos.x, dz = e.pos.z - P.pos.z, d = Math.hypot(dx, dz);
     if (d > radius + e.radius || Math.abs(e.pos.y - P.pos.y) > 4.5) continue;
     const dir = new THREE.Vector3(dx / (d || 1), 0, dz / (d || 1));
-    hitEnemy(e, dmg, dir, 16, false, {});
+    hitEnemy(e, dmg, dir, 0, false, {});   /* v13: 반사 충격파(원거리) 넉백 0 */
     spawnHitSparks(new THREE.Vector3(e.pos.x, e.pos.y + 1.2, e.pos.z), dir, 0xffd86b, 8);
   }
   for (let i = 0; i < pots.length; i++) { const pot = pots[i]; if (!pot.alive) continue; if (Math.hypot(pot.x - P.pos.x, pot.z - P.pos.z) < radius) breakPot(pot, new THREE.Vector3(Math.sin(P.yaw), 0, Math.cos(P.yaw))); }
@@ -8133,7 +8613,7 @@ function spawnBladeExplosion(pos, tp, exclude) {
     if (e.kind === 'boss' && (e.state === 'dormant' || e.state === 'wake')) continue;
     if (Math.abs(e.pos.y - pos.y) > 4.5) continue;
     const dx = e.pos.x - pos.x, dz = e.pos.z - pos.z, d = Math.hypot(dx, dz);
-    if (d < rad + e.radius) hitEnemy(e, dmg, new THREE.Vector3(dx / (d || 1), 0, dz / (d || 1)), 14, false, {});
+    if (d < rad + e.radius) hitEnemy(e, dmg, new THREE.Vector3(dx / (d || 1), 0, dz / (d || 1)), 0, false, {});   /* v13: 검기 폭발 넉백 0 */
   }
 }
 function updateBladeWaves(dt) {
@@ -8169,7 +8649,7 @@ function updateBladeWaves(dt) {
         const crit = Math.random() < 0.16;
         const dmg = Math.round(w.dmg * (crit ? 1.6 : 1));
         const dirN = w.dir.clone().normalize();
-        hitEnemy(e, dmg, dirN, 16, crit, {});
+        hitEnemy(e, dmg, dirN, 0, crit, {});   /* v13: 초승달 검기(원거리) 넉백 0 */
         w.pierce++;
         const hy = e.kind === 'boss' ? 2.2 : e.kind === 'guardian' ? 1.5 : e.kind === 'wolf' ? 0.9 : 0.8;
         spawnHitSparks(new THREE.Vector3(e.pos.x, e.pos.y + hy, e.pos.z), dirN, 0x9ff2ff, 14 + w.tp * 2);
@@ -8412,7 +8892,7 @@ function updateMeteors(dt) {
           const dir = new THREE.Vector3(dx / (d || 1), 0, dz / (d || 1));
           const crit = Math.random() < 0.2;
           const dmg = Math.round(m.dmgBase * (crit ? 1.5 : 1));
-          hitEnemy(e, dmg, dir, 24, crit, {});
+          hitEnemy(e, dmg, dir, 0, crit, {});   /* v13: 성광 메테오(원거리) 넉백 0 */
           if (e.alive && e.kind !== 'boss') stunEnemy(e, 1.25 + SK.stunBonus, P.pos);
           const hy = e.kind === 'boss' ? 2.2 : e.kind === 'guardian' ? 1.5 : e.kind === 'wolf' ? 0.9 : 0.8;
           spawnHitSparks(new THREE.Vector3(e.pos.x, e.pos.y + hy, e.pos.z), dir, 0xffe27a, 16);
@@ -8494,7 +8974,7 @@ function updateWaves(dt) {
         w.hitSet.add(e);
         const crit = Math.random() < 0.16;
         const dmg = Math.round(18 * SK.atkMult * (crit ? 1.6 : 1));
-        hitEnemy(e, dmg, w.dir, 10, crit, {});
+        hitEnemy(e, dmg, w.dir, 0, crit, {});   /* v13: 마법 검기(원거리) 넉백 0 */
         w.pierce++;
         const hy = e.kind === 'boss' ? 2.2 : e.kind === 'guardian' ? 1.5 : 0.8;
         spawnHitSparks(new THREE.Vector3(e.pos.x, e.pos.y + hy, e.pos.z), w.dir, 0x9feaff, 10);
@@ -8627,7 +9107,7 @@ function updateHazards(dt) {
             if (Math.hypot(e.pos.x - h.pos.x, e.pos.z - h.pos.z) < e.radius + 0.7 && Math.abs(e.pos.y - h.pos.y) < 4.5) {
               const hy = e.kind === 'boss' ? 2.2 : e.kind === 'guardian' ? 1.5 : 0.7;
               spawnHitSparks(new THREE.Vector3(e.pos.x, e.pos.y + hy, e.pos.z), h.dir, 0xffd86b, 14);
-              hitEnemy(e, h.dmg, h.dir, 13, true, { counter: true, reflected: true });
+              hitEnemy(e, h.dmg, h.dir, 0, true, { counter: true, reflected: true });   /* v13: 반사된 마력구(원거리) 넉백 0 */
               stats.reflects++;
               state.hitstop = Math.max(state.hitstop, 0.09); state.camShake = Math.max(state.camShake, 0.5);
               cameraPunch(h.dir, 0.5); state.camZoom = Math.min(0.22, state.camZoom + 0.1);
@@ -8965,7 +9445,7 @@ function damageWolf(e, dmg, dir, force, crit, opts) {
   opts = opts || { noRelic: false };
   e.aggro = true; if (e.alertT > 0) { e.alertT = 0; hideAlertMark(e); }
   e.hp -= dmg; e.hitFlash = 0.095; e.hitSquash = 0.22;
-  e.kb.addScaledVector(dir, force * 0.9);
+  e.kb.addScaledVector(dir, force * getKbScale(e));   /* v13: 늑대 0.65 */
   const py = e.pos.y + 1.35 * e.scale;
   popup(String(dmg), new THREE.Vector3(e.pos.x, py, e.pos.z), crit ? 'crit' : '');
   if (opts.counter) popup(opts.riposte ? '일섬!' : '반격!', new THREE.Vector3(e.pos.x, py + 0.6, e.pos.z), opts.riposte ? 'riposte' : 'counter');
@@ -9239,13 +9719,14 @@ function killSlime(e) {
   dropLoot(e.pos, 'slime');
   lifestealKill(e); relicOnKill(e); stats.kills = (stats.kills || 0) + 1;
   grantCrystal(1, e.pos);   /* v12: 잡몹은 소량의 바람의 결정만 — 레벨·경험치 없음 */
+  gateGuardKilled(e);       /* v13: 보스방 수호 몹이면 → 결계 등불 점등 */
 }
 function damageSlime(e, dmg, dir, force, crit, opts) {
   if (!e.alive) return false;
   opts = opts || { noRelic: false };
   e.aggro = true; if (e.alertT > 0) { e.alertT = 0; hideAlertMark(e); }
   e.hp -= dmg; e.hitFlash = 0.095; e.hitSquash = 0.24;
-  e.kb.addScaledVector(dir, force);
+  e.kb.addScaledVector(dir, force * getKbScale(e));   /* v13: 슬라임 1.0 */
   if (e.dashState === 2) { e.dashState = 0; e.dashT = 0; e.atkCd = rand(1.8, 2.8); }
   const py = e.pos.y + 1.12 * e.scale;
   popup(String(dmg), new THREE.Vector3(e.pos.x, py, e.pos.z), crit ? 'crit' : '');
@@ -9613,12 +10094,13 @@ function killGuardian(e) {
   } else { grantCrystal(2, e.pos); }
   checkGuardianAbility(e);
   checkSealProgress();
+  gateGuardKilled(e);   /* v13: 보스방 수호 몹이면 → 영혼이 결계로 날아가 등불 점등 / 마지막이면 봉인 해제 */
 }
 function damageGuardian(e, dmg, dir, force, crit, opts) {
   if (!e.alive) return false;
   opts = opts || {};
   e.hp -= dmg; e.hitFlash = 0.095; e.hitSquash = 0.24;
-  e.kb.addScaledVector(dir, force * 0.85);
+  e.kb.addScaledVector(dir, force * getKbScale(e));   /* v13: 일반 0.65 / 엘리트 0.45 / 네임드 0.40 */
   popup(String(dmg), new THREE.Vector3(e.pos.x, e.pos.y + 2.85, e.pos.z), crit ? 'crit' : '');
   if (opts.counter) popup(opts.riposte ? '일섬!' : '반격!', new THREE.Vector3(e.pos.x, e.pos.y + 3.4, e.pos.z), opts.riposte ? 'riposte' : 'counter');
   spawnHitSparks(new THREE.Vector3(e.pos.x, e.pos.y + 1.4, e.pos.z), dir, 0xbff4ff, opts.counter ? 20 : 14);
@@ -9633,6 +10115,7 @@ function damageGuardian(e, dmg, dir, force, crit, opts) {
 function updateGuardian(e, dt) {
   const t = state.realTime;
   if (!e.alive) {
+    if (e.gateGuardId) return;   /* v13: 보스방 수호 몹은 한 번 쓰러뜨리면 다시 일어나지 않는다 */
     e.respawnT -= dt;
     if (e.respawnT <= 0 && state.started && Math.hypot(P.pos.x - e.home.x, P.pos.z - e.home.z) > 9) reviveGuardian(e);
     return;
@@ -10033,7 +10516,7 @@ function damageBoss(e, dmg, dir, force, crit, opts) {
   if (e.state === 'dormant' || e.state === 'wake') return false;
   opts = opts || {};
   e.hp = Math.max(0, e.hp - dmg); e.hitFlash = 0.095; e.hitSquash = 0.22;
-  e.kb.addScaledVector(dir, force * 0.24);
+  e.kb.addScaledVector(dir, force * getKbScale(e));   /* v13: 보스 0.16 */
   popup(String(dmg), new THREE.Vector3(e.pos.x, e.pos.y + 4.0, e.pos.z), crit ? 'crit' : '');
   if (opts.counter) popup(opts.riposte ? '일섬!' : '반격!', new THREE.Vector3(e.pos.x, e.pos.y + 4.6, e.pos.z), opts.riposte ? 'riposte' : 'counter');
   spawnHitSparks(new THREE.Vector3(e.pos.x, e.pos.y + 1.9, e.pos.z), dir, e.cfg.spark, opts.counter ? 22 : 14);
@@ -10113,7 +10596,7 @@ function updateBoss(e, dt) {
     case 'dormant':
       armRx = -0.22; bodyRotX = 0.26;
       e.eyeMat.emissiveIntensity = 0; e.emblemMat.emissiveIntensity = 0.18;
-      if (state.started && !inSafeZone(P.pos.x, P.pos.z) && dp < 11.5 && Math.abs(P.pos.y - e.pos.y) < 8) {
+      if (state.started && !inSafeZone(P.pos.x, P.pos.z) && dp < 11.5 && Math.abs(P.pos.y - e.pos.y) < 8 && !bossGateLocked(e)) {
         e.state = 'wake'; e.stateT = 0; e.awakeOnce = true;
         state.activeBoss = e;
         bossNameEl.textContent = e.cfg.title;
@@ -10865,6 +11348,9 @@ function updatePlayer(dt) {
   resolveSealBlock(P.pos);
   resolveColliders(P.pos, P.radius);
   updatePlayerVertical(dt);
+  /* v13: the vertical pass can change pos.y (landing / updraft), which can newly switch a height-gated collider on.
+     Re-check so landing can never leave the hero inside a wall or a rim guard. */
+  if (colliderPenetration(P.pos, P.radius) > COLL_EPS) { _collFromX = _prevPX; _collFromZ = _prevPZ; resolveColliders(P.pos, P.radius); clampWorld(P.pos, WORLD.walkR); }
   updateExploreHints();
   updateSeals(dt);
   updateCrystals(dt);
@@ -11043,7 +11529,7 @@ function updateHeroVisual(dt) {
 }
 
 /* ------------------------------ camera ------------------------------ */
-const camLook = new THREE.Vector3(SPAWN.x, 1.2, SPAWN.z);
+const camLook = new THREE.Vector3(START.x, 1.2, START.z);
 const _camV = new THREE.Vector3();
 function updateCamera(rawDt) {
   const t = state.realTime;
@@ -11148,6 +11634,302 @@ const bossDesert = makeBoss(DESERT.x, DESERT.z, { type: 'sunlord' });
 const bossShroom = makeBoss(MUSH.x, MUSH.z, { type: 'forestking' });
 const bossClock = makeBoss(CLOCK.x, CLOCK.z, { type: 'automaton' });
 const BOSSES = [boss, bossFrost, bossLava, bossSky, bossCoral, bossDesert, bossShroom, bossClock];
+
+/* ============================================================================
+   v13: 던전 진행형 보스 봉인 — 「수호 몹 3마리 → 봉인 등불 3개 → 보스방 결계 해제」 (포켓몬 체육관식)
+   · 7개 성소 던전 + 등대 성채 + 별빛 제단: 보스방 입구에 결계 게이트(collider + 시각 배리어 + 룬 등불 3 + 개수 배지)
+   · 각 게이트 앞 회랑/길목에 수호 몹 3마리 — 모두 처치해야 게이트가 열리고 보스가 깨어난다
+   · 몹을 잡을 때마다 빛의 영혼이 게이트로 날아가 등불 하나가 켜지고, 마지막 처치 시 해제 연출 + 요정이 보스방을 가리킨다
+   · 처치 기록은 progress.guardKills / progress.gates 에 저장되어 재접속·부활 후에도 유지된다 */
+const GATE_ZONES = [];
+const GATE_SOULS = [];
+const GATE_OF_BOSS = { arkas: 'arena', frost: 'frost', lava: 'volcano', sky: 'sky', kraken: 'coral', sunlord: 'desert', forestking: 'mushroom', automaton: 'clock' };
+function gateZoneOf(key) { for (let i = 0; i < GATE_ZONES.length; i++) if (GATE_ZONES[i].key === key) return GATE_ZONES[i]; return null; }
+function gateRemaining(gz) { let n = 0; for (let i = 0; i < gz.guards.length; i++) { const e = gz.guards[i]; if (!progress.guardKills[e.gateGuardId]) n++; } return n; }
+function gateCleared(gz) { return !!progress.gates[gz.key]; }
+function bossGateLocked(e) { if (!e || !e.cfg) return false; const gz = gateZoneOf(GATE_OF_BOSS[e.cfg.key] || ''); return !!(gz && !gateCleared(gz)); }
+function gateLanternWorld(gz, i) {
+  const lx = (i - ((gz.vis ? gz.vis.lanterns.length : 3) - 1) / 2) * 1.9;
+  return new THREE.Vector3(gz.x + Math.cos(gz.ry) * lx, gz.y + gz.h + 0.62, gz.z - Math.sin(gz.ry) * lx);
+}
+(function buildBossGates() {
+  const VAR = { frost: ['frost', 'frost'], volcano: ['lava', 'flame'], coral: ['deep', 'fishman'], desert: ['mummy', 'scarab'], mushroom: ['spore', 'mushgolem'], clock: ['gear', 'clockknight'], sky: ['sky', 'sky'] };
+  const SLIME_COL = { frost: 0xcfefff, volcano: 0xff8a4a, coral: 0x5fe6d8, desert: 0xf0d27a, mushroom: 0xc79bff, clock: 0xd9b36a };
+  const ACCENT = { frost: 0x7fd8ff, volcano: 0xff8a4a, coral: 0x3fe0d8, desert: 0xffc24a, mushroom: 0xb79bff, clock: 0xffc860, sky: 0xffe08a, citadel: 0x9fc8ff, arena: 0xffd86b };
+
+  function drawGateBadge(gz) {
+    const v = gz.vis; if (!v) return;
+    const tot = gz.guards.length, done = tot - gateRemaining(gz);
+    const c = v.bcan, g = c.getContext('2d');
+    g.clearRect(0, 0, 256, 88);
+    g.fillStyle = gateCleared(gz) ? 'rgba(10,34,26,0.82)' : 'rgba(24,10,8,0.82)';
+    g.strokeStyle = gateCleared(gz) ? 'rgba(130,255,190,0.95)' : 'rgba(255,170,95,0.95)'; g.lineWidth = 6;
+    if (g.roundRect) { g.beginPath(); g.roundRect(5, 6, 246, 76, 34); g.fill(); g.stroke(); } else { g.fillRect(5, 6, 246, 76); g.strokeRect(5, 6, 246, 76); }
+    g.fillStyle = gateCleared(gz) ? '#c8ffe2' : '#ffe3a6'; g.font = 'bold 38px Pretendard, "Noto Sans CJK KR", sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.fillText(gateCleared(gz) ? '봉인 해제!' : ('수호 몹 ' + done + ' / ' + tot), 128, 46);
+    v.btex.needsUpdate = true;
+  }
+  /* v13: 봉인 결계 문양 텍스처 (격자 다이아 + 룬 + 흐르는 기운) — 평면만으로도 '막힌 결계'임이 한눈에 보이게 */
+  const sealTex = (function () {
+    const c = document.createElement('canvas'); c.width = 128; c.height = 128; const g = c.getContext('2d');
+    g.fillStyle = '#04070c'; g.fillRect(0, 0, 128, 128);
+    for (let i = 0; i < 12; i++) {
+      g.strokeStyle = 'rgba(255,255,255,' + (0.10 + (i % 3) * 0.07) + ')'; g.lineWidth = 2 + (i % 2) * 2;
+      g.beginPath(); for (let y = 0; y <= 128; y += 8) { const x = i * 11 + 5 + Math.sin(y * 0.08 + i) * 4; if (y === 0) g.moveTo(x, y); else g.lineTo(x, y); } g.stroke();
+    }
+    g.strokeStyle = 'rgba(255,255,255,0.42)'; g.lineWidth = 2;
+    for (let k = -128; k <= 128; k += 32) { g.beginPath(); g.moveTo(k, 0); g.lineTo(k + 128, 128); g.stroke(); g.beginPath(); g.moveTo(k, 128); g.lineTo(k + 128, 0); g.stroke(); }
+    g.strokeStyle = 'rgba(255,255,255,0.95)'; g.lineWidth = 4;
+    g.beginPath(); g.moveTo(64, 24); g.lineTo(98, 64); g.lineTo(64, 104); g.lineTo(30, 64); g.closePath(); g.stroke();
+    g.beginPath(); g.arc(64, 64, 15, 0, Math.PI * 2); g.stroke();
+    const tx = new THREE.CanvasTexture(c); tx.wrapS = tx.wrapT = THREE.RepeatWrapping; tx.repeat.set(4, 1.4); return tx;
+  })();
+  function makeGateVisual(gz, decoOnly) {
+    /* v13: 던전(400u 밖)의 게이트는 바이옴 그룹에 넣어야 컬링되지 않는다 (staticRoot 는 원점 200u 밖에서 숨겨짐) */
+    const G = new THREE.Group(); G.position.set(gz.x, gz.y, gz.z); G.rotation.y = gz.ry; parentForPoint(gz.x, gz.z).add(G);
+    const w = gz.halfW * 2, h = gz.h;
+    const matP = new THREE.MeshBasicMaterial({ color: gz.accent, map: sealTex, transparent: true, opacity: 0.5, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, fog: false });
+    const plane = new THREE.Mesh(new THREE.PlaneGeometry(w, h), matP); plane.position.y = h / 2; plane.renderOrder = 5; G.add(plane);
+    const matB = new THREE.MeshBasicMaterial({ color: 0xffe2a0, transparent: true, opacity: 0.9, blending: THREE.AdditiveBlending, depthWrite: false, fog: false });
+    const bars = [];
+    for (let i = 0; i < 5; i++) {
+      const bx = (i / 4 - 0.5) * (w - 0.7);
+      const b = new THREE.Mesh(new THREE.BoxGeometry(0.15, h, 0.15), matB); b.position.set(bx, h / 2, 0); b.renderOrder = 6; G.add(b); bars.push(b);
+    }
+    for (let k = 0; k < 2; k++) { const hb = new THREE.Mesh(new THREE.BoxGeometry(w, 0.14, 0.14), matB); hb.position.set(0, h * (0.33 + k * 0.34), 0); hb.renderOrder = 6; G.add(hb); bars.push(hb); }
+    const edge = new THREE.Mesh(new THREE.BoxGeometry(w, 0.3, 0.34), matB); edge.position.y = h; edge.renderOrder = 6; G.add(edge);
+    if (decoOnly) { plane.visible = false; edge.visible = false; for (let i = 0; i < bars.length; i++) bars[i].visible = false; }
+    /* 룬 등불 3개 — 게이트 상단 위에 떠 있다 (처치할 때마다 하나씩 점등) */
+    const lanterns = [];
+    for (let i = 0; i < 3; i++) {
+      const lx = (i - 1) * 1.9;
+      const m = new THREE.Mesh(new THREE.OctahedronGeometry(0.32, 0), new THREE.MeshBasicMaterial({ color: 0x3a3f52, fog: false }));
+      m.position.set(lx, h + 0.62, 0); G.add(m);
+      const gl = glowSprite(gz.accent, 2.1, 0.0); gl.position.copy(m.position); G.add(gl);
+      lanterns.push({ mesh: m, glow: gl, lit: false });
+    }
+    const bcan = document.createElement('canvas'); bcan.width = 256; bcan.height = 88;
+    const btex = new THREE.CanvasTexture(bcan); btex.needsUpdate = true;
+    const badge = new THREE.Sprite(new THREE.SpriteMaterial({ map: btex, transparent: true, depthWrite: false, fog: false }));
+    badge.scale.set(3.6, 1.24, 1); badge.position.set(0, h + 1.9, 0); G.add(badge);
+    if (decoOnly) { plane.visible = false; edge.visible = false; for (let i = 0; i < bars.length; i++) bars[i].visible = false; }
+    gz.vis = { group: G, plane: plane, matP: matP, bars: bars, matB: matB, edge: edge, lanterns: lanterns, badge: badge, bcan: bcan, btex: btex, fade: 1, clearedFx: false, decoOnly: !!decoOnly, barsOff: !!decoOnly, edgeOff: !!decoOnly };
+    drawGateBadge(gz);
+    return G;
+  }
+  function createGateZone(cfg) {
+    const gz = { key: cfg.key, name: cfg.name, x: cfg.x, z: cfg.z, y: cfg.y, ry: cfg.ry, halfW: cfg.halfW, h: cfg.h, accent: cfg.accent, guards: [], col: cfg.col || null, vis: null };
+    GATE_ZONES.push(gz);
+    if (!cfg.noVisual) {
+      if (cfg.visualPos) {
+        /* 외부 게이트(등대 성채/별빛 제단)는 기존 문 위에 등불·배지 장식만 얹는다 */
+        gz.x = cfg.visualPos[0]; gz.z = cfg.visualPos[1];
+      }
+      if (!cfg.noVisual) makeGateVisual(gz, cfg.decoOnly);
+      if (cfg.visualPos) { gz.x = cfg.x; gz.z = cfg.z; }
+    }
+    cfg.guards.forEach(function (q, i) {
+      let e;
+      if (q.kind === 'slime') e = makeSlime(q.x, q.z, Object.assign({}, q.opts || {}, { noRespawn: true }));
+      else e = makeGuardian(q.x, q.z, q.opts || {});
+      e.gateZone = gz; e.gateGuardId = gz.key + ':' + i;
+      gz.guards.push(e);
+      if (progress.guardKills[e.gateGuardId]) { e.alive = false; e.group.visible = false; if (e.kind === 'slime') e.noRespawn = true; }
+    });
+    refreshGateZone(gz);
+    return gz;
+  }
+  function refreshGateZone(gz) {
+    const tot = gz.guards.length || 3, rem = gateRemaining(gz), done = tot - rem, cleared = gateCleared(gz);
+    const killedVisual = cleared ? gz.vis ? gz.vis.lanterns.length : 0 : done;
+    if (gz.vis) {
+      for (let i = 0; i < gz.vis.lanterns.length; i++) {
+        const L = gz.vis.lanterns[i];
+        L.lit = i < Math.ceil(killedVisual / Math.max(1, tot) * gz.vis.lanterns.length) || cleared;
+        if (L.lit) { L.mesh.material.color.setHex(0xfff0b0); L.glow.material.opacity = 0.8; }
+        else { L.mesh.material.color.setHex(0x3a3f52); L.glow.material.opacity = 0; }
+      }
+      drawGateBadge(gz);
+    }
+  }
+  window.__gateRefresh = refreshGateZone;
+
+  /* --- ① 7개 성소 던전: 입구 결계 + 회랑 수호 몹 3마리 --- */
+  DUNGEON_DEFS.forEach(function (d) {
+    const isSky = d.id === 'sky';
+    const gr = isSky ? d.r - 2.8 : d.r - 0.2;
+    const ex = d.cx + d.dx * gr, ez = d.cz + d.dz * gr;
+    const ry = Math.atan2(-d.dx, -d.dz);
+    const gy = isSky ? d.platY : floorY(ex, ez);
+    const lx = -d.dz, lz = d.dx;
+    const yMin = isSky ? d.platY - 3 : undefined, yMax = isSky ? d.platY + 6 : undefined;
+    const col = addBoxCollider(ex, ez, 4.6, 0.45, ry, yMin, yMax);
+    const guards = [];
+    if (isSky) {
+      const plat = SKY_PLATFORMS[0];
+      [[-3.0, 1.5], [0, 2.2], [3.0, 1.5]].forEach(function (q) {
+        guards.push({ kind: 'guardian', x: ex + d.dx * q[1] + lx * q[0], z: ez + d.dz * q[1] + lz * q[0], opts: { variant: 'sky', plat: plat } });
+      });
+    } else {
+      const v = VAR[d.id] || ['stone', 'stone'];
+      /* 수호 몹 3마리: 입구 회랑(또는 길목)에서 발 높이가 게이트와 이어지는 자리를 골라 배치한다.
+         (사막 피라미드·시계탑처럼 입구 앞에 구덩이/다리가 있는 던전은 자동으로 게이트 가까이로 당겨온다) */
+      const want = [
+        { kind: 'guardian', dd: 5.4, lat: -1.7, opts: { variant: v[0] } },
+        { kind: 'slime', dd: 9.0, lat: 1.6, opts: { scale: 1.15, color: SLIME_COL[d.id] || 0x4fdcae } },
+        { kind: 'guardian', dd: 12.6, lat: -1.3, opts: { variant: v[1] } }
+      ];
+      const placed = [];
+      want.forEach(function (w, wi) {
+        let chosen = null;
+        const ddTries = [w.dd, w.dd - 1.6, w.dd - 3.2, w.dd - 4.6, w.dd - 6.0, 2.4, 3.8];
+        const latTries = [w.lat, w.lat * 0.55, w.lat * 0.25, 0];
+        outer: for (let a = 0; a < ddTries.length; a++) {
+          for (let b = 0; b < latTries.length; b++) {
+            const dd = ddTries[a], lat = latTries[b];
+            if (dd < 1.6) continue;
+            const qx = ex + d.dx * dd + lx * lat, qz = ez + d.dz * dd + lz * lat;
+            const fy = floorY(qx, qz);
+            if (Math.abs(fy - gy) > 0.9) continue;                     /* 구덩이/절벽/물 밖으로 떨어지는 자리는 제외 */
+            if (colliderPenetration({ x: qx, y: fy + 0.5, z: qz }, w.kind === 'slime' ? 0.7 : 1.05) > 0) continue;
+            let ok = true;
+            for (let c = 0; c < placed.length; c++) if (Math.hypot(placed[c][0] - qx, placed[c][1] - qz) < 2.3) ok = false;
+            if (!ok) continue;
+            chosen = [qx, qz]; break outer;
+          }
+        }
+        if (!chosen) chosen = [ex + d.dx * 2.4 + lx * (wi - 1) * 1.1, ez + d.dz * 2.4 + lz * (wi - 1) * 1.1];
+        placed.push(chosen);
+        guards.push({ kind: w.kind, x: chosen[0], z: chosen[1], opts: w.opts });
+      });
+    }
+    createGateZone({ key: d.id, name: d.name, x: ex, z: ez, y: gy, ry: ry, halfW: 4.6, h: isSky ? 4.4 : 5.2, accent: ACCENT[d.id] || 0xffd86b, col: col, guards: guards });
+  });
+
+  /* --- ② 등대 성채(발드란) · 별빛 제단(아르카스): 기존 문/원형 결계를 잠금 상태로 사용 --- */
+  (function roomGates() {
+    /* 등대 성채: 문 위치 = BOSS_ROOM.citadel.gatePos, 접근 방향 = 성채 → 마을 */
+    const cit = BOSS_ROOM.citadel, gp = cit.gatePos, gd = [VILLAGE.x - CITADEL.x, VILLAGE.z - CITADEL.z];
+    const gdl = Math.hypot(gd[0], gd[1]) || 1, gdx = gd[0] / gdl, gdz = gd[1] / gdl, glx = -gdz, glz = gdx;
+    const citRy = Math.atan2(-gdx, -gdz);
+    const citGuards = [
+      { kind: 'guardian', x: gp[0] + gdx * 4.6 + glx * 1.6, z: gp[1] + gdz * 4.6 + glz * 1.6, opts: { variant: 'stone' } },
+      { kind: 'slime', x: gp[0] + gdx * 8.6 + glx * -1.8, z: gp[1] + gdz * 8.6 + glz * -1.8, opts: { scale: 1.1, color: 0x7fd0ff } },
+      { kind: 'guardian', x: gp[0] + gdx * 12.4 + glx * 1.9, z: gp[1] + gdz * 12.4 + glz * 1.9, opts: { variant: 'stone' } }
+    ];
+    createGateZone({ key: 'citadel', name: '등대 성채', x: gp[0], z: gp[1], y: 0.9, ry: citRy, halfW: 3.3, h: 4.6, accent: ACCENT.citadel, guards: citGuards, decoOnly: true });
+    /* 별빛 제단: 원형 결계 링(반지름 ringR) — 문 위치는 링의 북쪽(입구) 지점 */
+    const ar = BOSS_ROOM.arena, ga = Math.PI / 2, gR = ar.cfg.gateR;
+    const ax = ARENA.x + Math.cos(ga) * gR, az = ARENA.z + Math.sin(ga) * gR;
+    const agx = Math.cos(ga), agz = Math.sin(ga), alx = -agz, alz = agx;
+    const areGuards = [
+      { kind: 'guardian', x: ax + agx * 4.4 + alx * 1.7, z: az + agz * 4.4 + alz * 1.7, opts: { variant: 'stone' } },
+      { kind: 'slime', x: ax + agx * 8.4 + alx * -1.7, z: az + agz * 8.4 + alz * -1.7, opts: { scale: 1.1, color: 0x9fe8ff } },
+      { kind: 'guardian', x: ax + agx * 12.2 + alx * 1.6, z: az + agz * 12.2 + alz * 1.6, opts: { variant: 'stone' } }
+    ];
+    createGateZone({ key: 'arena', name: '별빛 제단', x: ax, z: az, y: 0.26, ry: Math.atan2(-agx, -agz), halfW: 3.4, h: 4.0, accent: ACCENT.arena, guards: areGuards, decoOnly: true });
+  })();
+})();
+
+/* v13: 보스방 수호 몹 처치 → 영혼이 게이트로 날아가 등불 점등 → 전멸 시 결계 해제 */
+function gateGuardKilled(e) {
+  if (!e || !e.gateGuardId) return;
+  if (progress.guardKills[e.gateGuardId]) return;
+  progress.guardKills[e.gateGuardId] = true; saveProgressSoon();
+  const gz = e.gateZone; if (!gz) return;
+  const idx = gz.guards.indexOf(e);
+  const from = new THREE.Vector3(e.pos.x, e.pos.y + 1.0, e.pos.z);
+  const to = gz.vis ? gateLanternWorld(gz, Math.max(0, Math.min(2, idx))) : new THREE.Vector3(gz.x, gz.y + 1.5, gz.z);
+  /* 영혼의 빛 */
+  const grp = new THREE.Group();
+  const coreM = new THREE.MeshBasicMaterial({ color: 0xfff2c0, fog: false });
+  const core = new THREE.Mesh(new THREE.OctahedronGeometry(0.2, 0), coreM); grp.add(core);
+  const gl = glowSprite(0xffe08a, 2.0, 0.85); grp.add(gl);
+  grp.position.copy(from); scene.add(grp);
+  GATE_SOULS.push({ group: grp, from: from, to: to, t: 0, dur: 0.62, gz: gz, idx: idx, trailT: 0 });
+  sfx('pop');
+  showExploreHint('✨ 수호 몹 ' + (gz.guards.length - gateRemaining(gz)) + ' / ' + gz.guards.length + ' 처치 — 빛이 결계로 흘러든다', 2.2);
+}
+function updateGates(dt) {
+  const t = state.realTime;
+  /* 영혼 비행 → 등불 점등 → 전멸 확인 */
+  for (let i = GATE_SOULS.length - 1; i >= 0; i--) {
+    const s = GATE_SOULS[i];
+    s.t += dt;
+    const k = clamp(s.t / s.dur, 0, 1), e = k * k * (3 - 2 * k);
+    const x = lerp(s.from.x, s.to.x, e), z = lerp(s.from.z, s.to.z, e);
+    const y = lerp(s.from.y, s.to.y, e) + Math.sin(k * Math.PI) * 1.8;
+    s.group.position.set(x, y, z);
+    s.group.rotation.y += dt * 9;
+    s.trailT -= dt;
+    if (s.trailT <= 0) { s.trailT = 0.03; spawnP(x + rand(-0.1, 0.1), y + rand(-0.1, 0.1), z + rand(-0.1, 0.1), rand(-0.2, 0.2), rand(-0.1, 0.3), rand(-0.2, 0.2), rand(0.3, 0.55), rand(0.6, 1.1), Math.random() < 0.5 ? 0xffe08a : 0x9fe8ff, 0, 1.2, 0.85); }
+    if (k >= 1) {
+      scene.remove(s.group);
+      GATE_SOULS.splice(i, 1);
+      const gz = s.gz;
+      if (gz.vis) { const L = gz.vis.lanterns[Math.max(0, Math.min(gz.vis.lanterns.length - 1, s.idx))]; L.lit = true; L.mesh.material.color.setHex(0xfff0b0); L.glow.material.opacity = 0.85; }
+      spawnFxRing(new THREE.Vector3(s.to.x, s.to.y, s.to.z), { color: 0xffe27a, r0: 0.2, r1: 1.8, dur: 0.3, yOff: 0, opacity: 0.9 });
+      spawnBurst(new THREE.Vector3(s.to.x, s.to.y, s.to.z), 0xffe27a, 10, 4.0, { grav: -0.5, size: 1.1 });
+      sfx('sp');
+      if (window.__gateRefresh) window.__gateRefresh(gz);
+      if (gateRemaining(gz) === 0 && !gateCleared(gz)) unlockGateZone(gz);
+    }
+  }
+  /* 게이트 시각 업데이트 (잠김: 맥동 / 해제: 페이드아웃) */
+  for (let i = 0; i < GATE_ZONES.length; i++) {
+    const gz = GATE_ZONES[i], v = gz.vis; if (!v) continue;
+    const cleared = gateCleared(gz);
+    if (cleared) {
+      if (v.fade > 0) {
+        v.fade = Math.max(0, v.fade - dt * 1.4); const f = v.fade;
+        v.matP.opacity = 0.5 * f; v.matB.opacity = 0.9 * f; v.badge.material.opacity = f;
+        if (f <= 0.01) { v.plane.visible = false; if (!v.barsOff) for (let q = 0; q < v.bars.length; q++) v.bars[q].visible = false; if (!v.edgeOff) v.edge.visible = false; v.badge.visible = false; }
+      }
+      if (v.badge.visible && !v.clearedFx) { v.clearedFx = true; if (window.__gateRefresh) window.__gateRefresh(gz); }
+    } else {
+      if (!v.decoOnly) { v.matP.opacity = 0.44 + 0.12 * Math.sin(t * 2.4 + i); v.matP.map.offset.y = (t * 0.06) % 1; v.matB.opacity = 0.78 + 0.18 * Math.sin(t * 5.0 + i * 1.7); v.matP.color.setHex(gz.accent); }
+      for (let q = 0; q < v.lanterns.length; q++) { const L = v.lanterns[q]; if (L.lit) { L.mesh.rotation.y += dt * 2; L.glow.material.opacity = 0.72 + 0.16 * Math.sin(t * 4 + q); } }
+      v.group.position.y = gz.y + 0.02 * Math.sin(t * 1.8 + i);
+    }
+  }
+  updateGateHUD();
+}
+function unlockGateZone(gz) {
+  if (progress.gates[gz.key]) return;
+  progress.gates[gz.key] = true; saveProgressSoon();
+  if (gz.col) gz.col.off = true;
+  sfx('unlock'); state.camShake = Math.max(state.camShake, 0.4);
+  spawnFxRing(new THREE.Vector3(gz.x, gz.y + 0.12, gz.z), { color: 0xffe27a, r0: 0.6, r1: 10, dur: 0.85, yOff: 0.14, opacity: 0.9 });
+  spawnFxRing(new THREE.Vector3(gz.x, gz.y + 0.12, gz.z), { color: gz.accent, r0: 0.4, r1: 6, dur: 0.6, yOff: 0.2, opacity: 0.8, delay: 0.08 });
+  spawnBurst(new THREE.Vector3(gz.x, gz.y + 2.4, gz.z), 0xffe27a, 28, 7.8, { grav: -1.2, size: 1.5 });
+  spawnBurst(new THREE.Vector3(gz.x, gz.y + 1.4, gz.z), gz.accent, 18, 6.0, { grav: 0, size: 1.3 });
+  showBanner('🔓 ' + gz.name + ' 봉인 해제!', '수호 몹을 모두 쓰러뜨렸다 — 보스방이 열린다', 2.8);
+  showExploreHint('🔓 ' + gz.name + ' 봉인이 풀렸습니다 — 결계 너머로 들어가세요!', 3.4);
+  if (gz.vis) { showFairyHint(gz.name + ' 봉인이 풀렸어! 이제 보스방으로!', 3.2); }
+  /* 안내 요정이 보스방 쪽을 가리킨다 */
+  const g = (typeof fairyGoal === 'function') ? fairyGoal() : null;
+  if (g) startFairyLead(g);
+  if (window.__gateRefresh) window.__gateRefresh(gz);
+}
+function updateGateHUD() {
+  if (!gateBadgeEl) return;
+  let best = null, bd = 1e9;
+  if (state.started && P.state !== 'dead' && !dialogOpen) {
+    for (let i = 0; i < GATE_ZONES.length; i++) {
+      const gz = GATE_ZONES[i];
+      if (gateCleared(gz)) continue;
+      const d = Math.hypot(P.pos.x - gz.x, P.pos.z - gz.z);
+      if (d < 30 && d < bd) { bd = d; best = gz; }
+    }
+  }
+  if (best) {
+    const tot = best.guards.length, done = tot - gateRemaining(best);
+    const txt = '🔒 ' + best.name + ' 봉인 — 수호 몹 ' + done + ' / ' + tot + ' 처치';
+    if (gateBadgeEl.textContent !== txt) gateBadgeEl.textContent = txt;
+    gateBadgeEl.classList.add('show');
+  } else gateBadgeEl.classList.remove('show');
+}
+
 
 /* ------------------------------ HUD / flow ------------------------------ */
 let riposteHintShown = false;
@@ -11256,6 +12038,7 @@ function resetEnemies() {
   clearFxRings();
   for (let i = 0; i < enemies.length; i++) {
     const e = enemies[i];
+    if (e.gateGuardId && progress.guardKills[e.gateGuardId]) { e.alive = false; e.group.visible = false; e.respawnT = 0; if (e.stunFx) e.stunFx.group.visible = false; continue; }
     if (e.noRespawn) { e.alive = false; e.group.visible = false; continue; }
     e.alive = true; e.hp = e.maxHp; e.group.visible = true; e.pos.copy(e.home); e.kb.set(0, 0, 0); e.hitFlash = 0; e.stateT = 0;
     e.stunT = 0; e.hitSquash = 0; e.aggro = false; e.alertT = 0; hideAlertMark(e); if (e.stunFx) e.stunFx.group.visible = false;
@@ -11291,7 +12074,8 @@ function resetEnemies() {
 }
 function respawnPlayer() {
   defeatOverlay.classList.add('hidden');
-  P.pos.set(SPAWN.x, floorY(SPAWN.x, SPAWN.z), SPAWN.z);
+  P.pos.set(START.x, floorY(START.x, START.z), START.z);
+  { _collFromX = START.x; _collFromZ = START.z; resolveColliders(P.pos, P.radius); if (colliderPenetration(P.pos, P.radius) > COLL_EPS) ejectFromColliders(P.pos, P.radius); }
   P.vel.set(0, 0, 0); P.hp = P.maxHp; P.mana = P.maxMana; P.stamina = P.maxStamina;
   P.state = 'move'; P.stateT = 0; P.comboReset = 0; P.comboStep = -1; P.invuln = 1.8; P.yaw = Math.PI; P.targetYaw = Math.PI;
   P.hurtKb.set(0, 0, 0); P.guardReleaseAt = 0; P.guardBrokenT = 0; P.parryUsed = false; P.parryFlash = 0; P.parryStreak = 0;
@@ -11356,7 +12140,7 @@ function resize() {
   renderer.setSize(w, h, false);
   camera.aspect = w / h;
   const dist = CAM_OFF.length();
-  const halfW = Math.atan(6.6 / dist);
+  const halfW = Math.atan(7.8 / dist);   /* v13: 6.6 → 7.8 — 첫 동선(남문·갈림길)이 한눈에 들어오는 넓은 시야 */
   const vFromH = 2 * Math.atan(Math.tan(halfW) / camera.aspect) * 180 / Math.PI;
   camera.fov = clamp(Math.max(31, vFromH), 31, 60);
   camera.updateProjectionMatrix();
@@ -11576,6 +12360,8 @@ function frame(now) {
   if (!startedFirstCull) { startedFirstCull = true; updateWorldCullNow(); }
   if (state.started && !paused) {
     updatePlayer(dt);
+    updateGates(dt);
+    updateFairy(dt);
     /* v7: cartography — ink the map around the walking hero (~42u sight) */
     fogTickT -= rawDt;
     if (fogTickT <= 0) { fogTickT = 0.12; if (P.state !== 'dead') revealFog(P.pos.x, P.pos.z, 42, 1); }
@@ -11643,8 +12429,11 @@ window.__zelda = {
   consts: { ATTACK_KB: ATTACK_KB, COUNTER_KB: COUNTER_KB, RIPOSTE_KB: RIPOSTE_KB, RIPOSTE_WINDOW: RIPOSTE_WINDOW, RIPOSTE_DASH_T: RIPOSTE_DASH_T, RIPOSTE_END_T: RIPOSTE_END_T, RIPOSTE_DMG_FAST: RIPOSTE_DMG_FAST, RIPOSTE_DMG_SLOW: RIPOSTE_DMG_SLOW, RIPOSTE_FAST_WIN: RIPOSTE_FAST_WIN, HEAL_COST: HEAL_COST, HEAL_AMT: HEAL_AMT, HEAL_CAST: HEAL_CAST, HEAL_CD: HEAL_CD, LIFESTEAL_RIPOSTE: LIFESTEAL_RIPOSTE, LIFESTEAL_KILL: LIFESTEAL_KILL },
   telegraphs: telegraphs, fxRings: fxRings, parts: parts, PARRY_WINDOW: PARRY_WINDOW, RIPOSTE_WINDOW: RIPOSTE_WINDOW, HEAL_COST: HEAL_COST,
   combatUpgradeLevel: combatUpgradeLevel, parryKnockback: parryKnockback,
+  FAIRY: FAIRY, fairyGoal: fairyGoal, callFairyGuide: callFairyGuide, startFairyLead: startFairyLead, updateFairy: updateFairy, showFairyHint: showFairyHint, FAIRY_BOSSES: FAIRY_BOSSES,
+  GATE_ZONES: GATE_ZONES, gateZoneOf: gateZoneOf, gateRemaining: gateRemaining, gateCleared: gateCleared, unlockGateZone: unlockGateZone, refreshGateZone: function (gz) { if (window.__gateRefresh) window.__gateRefresh(gz); }, updateGates: updateGates, GATE_SOULS: GATE_SOULS, gateGuardKilled: gateGuardKilled, bossGateLocked: bossGateLocked,
+  resolveColliders: resolveColliders, sweptColliders: sweptColliders, colliderPenetration: colliderPenetration, ejectFromColliders: ejectFromColliders, collidersNear: function (x, z, r) { const out = []; for (let i = 0; i < colliders.length; i++) { const c = colliders[i]; if (Math.hypot(c.x - x, c.z - z) <= r + (c.r || 0)) out.push(c); } return out; }, COLL_CELL: COLL_CELL, COLL_ITERS: COLL_ITERS, COLL_SUB_K: COLL_SUB_K,
   startGame: startGame, doAttack: doAttack, doRoll: doRoll, doMagic: doMagic, doGuard: doGuard, releaseGuard: releaseGuard, doHeal: doHeal, healPlayer: healPlayer,
-  damagePlayer: damagePlayer, stunEnemy: stunEnemy, reflectOrb: reflectOrb, spawnTelegraph: spawnTelegraph,
+  damagePlayer: damagePlayer, stunEnemy: stunEnemy, reflectOrb: reflectOrb, spawnTelegraph: spawnTelegraph, getKbScale: getKbScale, SK: SK, hitEnemy: hitEnemy,
   hitEnemy: hitEnemy, floorY: floorY, spawnShockwave: spawnShockwave, resetEnemies: resetEnemies, respawnPlayer: respawnPlayer, camera: camera, BOSS_ROOM: BOSS_ROOM, hazards: hazards, colliders: colliders, doGuard: doGuard, releaseGuard: releaseGuard,
   renderer: renderer,
   progress: progress, SK: SK, SKILL_TREES: SKILL_TREES, WARPS: WARPS, STELES: STELES, FROST: FROST, VOLCANO: VOLCANO, SKY: SKY, WORLD: WORLD,
@@ -11667,7 +12456,7 @@ window.__zelda = {
   snapAmbient: function () { for (let i = 0; i < 140; i++) updateBiomeAmbient(0.08); },
   setInput: function (x, y) { joy.active = (x !== 0 || y !== 0); joy.x = x; joy.y = y; },
   clearInput: function () { joy.active = false; joy.x = 0; joy.y = 0; },
-  SAFE_ZONE: SAFE_ZONE, VILLAGE: VILLAGE, inSafeZone: inSafeZone, SEALS: SEALS, SEAL_TIERS: SEAL_TIERS, SEAL_DEFS: SEAL_DEFS, unlockSealTier: unlockSealTier, checkSealProgress: checkSealProgress, resolveSealBlock: resolveSealBlock,
+  WINDROAD: WINDROAD, CAM_OFF: CAM_OFF, camForward: camForward, camRight: camRight, START: START, SAFE_ZONE: SAFE_ZONE, VILLAGE: VILLAGE, inSafeZone: inSafeZone, SEALS: SEALS, SEAL_TIERS: SEAL_TIERS, SEAL_DEFS: SEAL_DEFS, unlockSealTier: unlockSealTier, checkSealProgress: checkSealProgress, resolveSealBlock: resolveSealBlock,
   RELICS: RELICS, relicOwned: relicOwned, awakenRelic: awakenRelic, closeAwaken: closeAwaken, NPCS: NPCS, DUNGEON_DEFS: DUNGEON_DEFS, DUNGEONS: DUNGEONS, DUNGEON_CHESTS: DUNGEON_CHESTS, spawnDungeonChest: spawnDungeonChest,
   CRYSTALS: CRYSTALS, CRYSTAL_DEFS: CRYSTAL_DEFS, collectCrystal: collectCrystal, TRAIN_DUMMIES: TRAIN_DUMMIES, DIFF: DIFF, zoneDiffAt: zoneDiffAt, parryWindowNow: parryWindowNow, resetGameProgress: resetGameProgress,
   closeMapModal: closeMapModal, closeSkillModal: closeSkillModal, npcTalk: npcTalk, closeNpcDialog: closeNpcDialog, showPrologueLine: showPrologueLine, showEnding: showEnding, returnToVillage: returnToVillage, goalText: goalText, PT: PT, ptex: ptex, renderRelicPanel: renderRelicPanel, SAVE_VERSION: SAVE_VERSION,
